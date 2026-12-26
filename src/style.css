@@ -117,6 +117,20 @@ main { min-width: 0; display: flex; flex-direction: column; align-items: center;
 .phone .bar strong { font-size: 20px; color: var(--player); }
 .phone .delay { margin-left: auto; color: var(--soft); }
 .phone .bar button { font-size: 16px; padding: 10px 14px; }
+.right-side { display: grid; grid-template-rows: minmax(0, 1fr); gap: 10px; min-height: 0; }
+.phone:not(.shooter) .pad.shoot { display: none; }
+.pad.shoot { font-size: 24px; font-weight: 700; }
+.pad.shoot.on { background: var(--player); color: #000; }
+.shooter .right-side { grid-template-rows: 1.25fr 1fr; }
+.shooter .pad.move span { opacity: .35; }
+.shooter .thumb { width: 76px; height: 76px; }
+@media (orientation: portrait) {
+  .phone.shooter {
+    inset: 0 auto auto 0; width: 100vh; height: 100vw; width: 100dvh; height: 100dvw;
+    transform-origin: 0 0; transform: rotate(90deg) translateY(-100%);
+  }
+}
+.games { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .pad {
   position: relative; display: flex; align-items: center; justify-content: center;
   border-radius: 24px; border: 3px solid var(--player); background: #191c23; touch-action: none;

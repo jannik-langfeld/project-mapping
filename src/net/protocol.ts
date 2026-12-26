@@ -9,6 +9,11 @@ export interface PhoneInput {
   j: 0 | 1;
   /** Zahl der bisherigen Sprünge, damit auch ein kurzer Tipp nie verloren geht. */
   c: number;
+  /** Zielen nach oben (-1) bis unten (1). */
+  a: number;
+  /** Schießknopf gehalten und Zahl der bisherigen Schüsse. */
+  f: 0 | 1;
+  s: number;
   /** Zuletzt gemessene Laufzeit hin und zurück in Millisekunden. */
   r: number;
 }
@@ -18,10 +23,12 @@ export type FromPhone = PhoneInput | PhonePing | PhoneAction;
 
 export type ToPhone =
   | { t: 'pong'; at: number }
-  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string }
+  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad }
   | { t: 'full' }
   | { t: 'buzz'; ms: number };
 
+/** Aufteilung auf dem Handy: hochkant mit Wischen oder quer mit Joystick und Schießknopf. */
+export type Pad = 'jump' | 'shoot';
 export type Phase = 'lobby' | 'countdown' | 'play' | 'won';
 
 export const PUBLIC_URL = 'https://jannik-langfeld.github.io/project-mapping/';
@@ -50,6 +57,9 @@ export function readPhone(raw: unknown): FromPhone | null {
     x: clean(m.x, -1, 1),
     j: m.j ? 1 : 0,
     c: clean(m.c, 0, Number.MAX_SAFE_INTEGER),
+    a: clean(m.a, -1, 1),
+    s: clean(m.s, 0, Number.MAX_SAFE_INTEGER),
+    f: m.f ? 1 : 0,
     r: clean(m.r, 0, 9999),
   };
 }

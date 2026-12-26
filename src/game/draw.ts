@@ -1,5 +1,6 @@
-import type { Climb, Player } from './climb';
-import { PLAYER_STYLES, RADIUS, STARS_TO_WIN } from './climb';
+import { PLAYER_STYLES, RADIUS, type Player } from './arena';
+import { aimDirection, GRENADE_SPEED, HEALTH, LIVES, WEAPONS, type Brawl, type Fighter } from './brawl';
+import { STARS_TO_WIN, type Climb } from './climb';
 import type { Level, Zone } from './level';
 
 type Ctx = CanvasRenderingContext2D;
@@ -186,6 +187,174 @@ export function drawScores(ctx: Ctx, game: Climb): void {
       ctx.strokeStyle = color;
       ctx.lineWidth = 3;
       ctx.stroke();
+    }
+  });
+}
+
+const TAU = Math.PI * 2;
+
+function drawHeart(ctx: Ctx, x: number, y: number, r: number, color: string, full = true): void {
+  ctx.beginPath();
+  ctx.moveTo(x, y + r);
+  ctx.bezierCurveTo(x - r * 1.7, y - r * 0.1, x - r * 0.9, y - r * 1.3, x, y - r * 0.4);
+  ctx.bezierCurveTo(x + r * 0.9, y - r * 1.3, x + r * 1.7, y - r * 0.1, x, y + r);
+  ctx.fillStyle = full ? color : 'rgba(0,0,0,.6)';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+/** Waffe in der Hand, zeigt in Zielrichtung. */
+function drawWeapon(ctx: Ctx, p: Fighter, size: number): void {
+  const r = RADIUS * size;
+  const aim = aimDirection(p);
+  const angle = Math.atan2(aim.y, aim.x);
+  const kick = p.cooldown > WEAPONS[p.weapon].cooldown * 0.7 ? -r * 0.25 : 0;
+  ctx.save();
+  ctx.translate(p.x, p.y + r * 0.25);
+  ctx.rotate(angle);
+  if (Math.abs(angle) > Math.PI / 2) ctx.scale(1, -1);
+  ctx.translate(kick, 0);
+  const long = p.weapon === 'bazooka' || p.weapon === 'laser' ? 1.9 : p.weapon === 'grenade' ? 1.1 : 1.5;
+  const thick = p.weapon === 'bazooka' || p.weapon === 'confetti' ? 0.55 : 0.32;
+  ctx.fillStyle = WEAPONS[p.weapon].color;
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = r * 0.1;
+  ctx.beginPath();
+  if (p.weapon === 'grenade') ctx.arc(r * 0.95, 0, r * 0.34, 0, TAU);
+  else ctx.rect(r * 0.25, (-thick * r) / 2, long * r - r * 0.25, thick * r);
+  ctx.fill();
+  ctx.stroke();
+  if (p.weapon !== 'grenade') {
+    ctx.beginPath();
+    ctx.rect(r * 0.4, 0, r * 0.25, r * 0.45);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Ziellinie: bei Granaten als Wurfbogen, sonst gerade.
+  const v = GRENADE_SPEED * Math.sqrt(size);
+  ctx.fillStyle = PLAYER_STYLES[p.style].color;
+  for (let i = 1; i <= 8; i++) {
+    const s = i * 0.055;
+    const x = p.weapon === 'grenade' ? p.x + aim.x * v * s : p.x + aim.x * (r + i * 32);
+    const y = p.weapon === 'grenade' ? p.y + aim.y * v * s + 750 * s * s : p.y + aim.y * (r + i * 32);
+    ctx.globalAlpha = 0.8 - i / 11;
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+export function drawFighters(ctx: Ctx, game: Brawl, t: number): void {
+  const { size } = game;
+  const r = RADIUS * size;
+  for (const p of game.players) {
+    if (p.out) continue;
+    if (p.hook) {
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.hook.x, p.hook.y);
+      ctx.strokeStyle = WEAPONS.hook.color;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = p.shield > 0 && Math.sin(t * 25) > 0 ? 0.35 : 1;
+    drawPlayer(ctx, p, size, t);
+    ctx.globalAlpha = 1;
+    drawWeapon(ctx, p, size);
+    const w = r * 2.2;
+    const y = p.y - r * 1.75;
+    ctx.fillStyle = 'rgba(0,0,0,.75)';
+    ctx.fillRect(p.x - w / 2 - 3, y - 3, w + 6, 13);
+    const health = p.hp / HEALTH;
+    ctx.fillStyle = health > 0.5 ? '#6cf07a' : health > 0.25 ? '#ffd23c' : '#ff4a3c';
+    ctx.fillRect(p.x - w / 2, y, w * health, 7);
+  }
+}
+
+export function drawBattle(ctx: Ctx, game: Brawl, t: number): void {
+  const { size } = game;
+  const r = RADIUS * size;
+  for (const c of game.crates) {
+    const h = 24 * size;
+    if (!c.on) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - h * 2.2, h * 1.5, Math.PI, 0);
+      ctx.closePath();
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+      ctx.beginPath();
+      for (const s of [-1, 1]) {
+        ctx.moveTo(c.x + s * h * 1.5, c.y - h * 2.2);
+        ctx.lineTo(c.x + s * h * 0.6, c.y - h);
+      }
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    const color = c.item === 'heart' ? '#ff5f7a' : WEAPONS[c.item].color;
+    ctx.fillStyle = '#6b4322';
+    ctx.fillRect(c.x - h, c.y - h, h * 2, h * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(c.x - h, c.y - h, h * 2, h * 2);
+    if (c.item === 'heart') drawHeart(ctx, c.x, c.y, h * 0.55, color);
+    else {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, h * (0.4 + 0.08 * Math.sin(t * 5)), 0, TAU);
+      ctx.fill();
+      text(ctx, WEAPONS[c.item].name, c.x, c.y - h - (c.on ? 20 : 78 * size), 24, color);
+    }
+  }
+  for (const b of game.beams) {
+    ctx.globalAlpha = Math.min(1, b.life * 5);
+    ctx.beginPath();
+    ctx.moveTo(b.a.x, b.a.y);
+    ctx.lineTo(b.b.x, b.b.y);
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = 16;
+    ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  for (const s of game.shots) {
+    const { color } = PLAYER_STYLES[s.owner.style];
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.kind === 'grenade' ? s.age * 12 : Math.atan2(s.vy, s.vx));
+    ctx.beginPath();
+    if (s.kind === 'grenade') {
+      ctx.arc(0, 0, r * 0.38, 0, TAU);
+      ctx.fillStyle = s.age > 1 && Math.sin(s.age * 50) > 0 ? '#fff' : WEAPONS.grenade.color;
+    } else if (s.kind === 'rocket') {
+      ctx.moveTo(-r * 0.7, -r * 0.25);
+      ctx.lineTo(r * 0.4, -r * 0.25);
+      ctx.lineTo(r * 0.8, 0);
+      ctx.lineTo(r * 0.4, r * 0.25);
+      ctx.lineTo(-r * 0.7, r * 0.25);
+      ctx.fillStyle = WEAPONS.bazooka.color;
+    } else {
+      const l = s.kind === 'bullet' ? r * 1.1 : r * 0.35;
+      ctx.rect(-l / 2, -r * 0.13, l, r * 0.26);
+      ctx.fillStyle = s.kind === 'bullet' ? color : `hsl(${Math.round(s.vy * 7 + s.vx) % 360} 95% 65%)`;
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+export function drawLives(ctx: Ctx, game: Brawl): void {
+  const gap = 230;
+  const x0 = game.level.width / 2 - ((game.players.length - 1) * gap) / 2;
+  game.players.forEach((p, i) => {
+    for (let k = 0; k < LIVES; k++) {
+      drawHeart(ctx, x0 + i * gap + (k - (LIVES - 1) / 2) * 52, 44, 17, PLAYER_STYLES[p.style].color, k < p.lives);
     }
   });
 }

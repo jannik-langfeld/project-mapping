@@ -1,4 +1,4 @@
-import type { GameStatus } from './game/session';
+import type { GameId, GameStatus } from './game/session';
 import type { RoomMap } from './model';
 
 /** Was das Beamerfenster zeigen soll. */
@@ -10,7 +10,7 @@ export interface Frame {
   /** Mauszeiger als Kreuz auf der Wand. */
   pointer: { x: number; y: number } | null;
   /** Gesetzt im Spielemodus. */
-  game: { size: number } | null;
+  game: { id: GameId; size: number } | null;
 }
 
 export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'start' } | { type: 'key'; key: string; down: boolean };

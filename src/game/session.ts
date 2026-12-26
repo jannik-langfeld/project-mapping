@@ -1,35 +1,43 @@
-import { drawLevel, drawParticles, drawPlayer, drawScores, drawStar, text, type Particle } from './draw';
-import { Climb, PLAYER_STYLES, type GameEvent } from './climb';
-import { buildLevel } from './level';
+import { PLAYER_STYLES, type GameEvent, type Player } from './arena';
+import { BOT, Brawl, WEAPONS, type Fighter } from './brawl';
+import { Climb } from './climb';
+import { drawBattle, drawFighters, drawLevel, drawLives, drawParticles, drawPlayer, drawScores, drawStar, text, type Particle } from './draw';
+import { buildLevel, type Level } from './level';
 import type { Surface } from '../model';
 import { VIRTUAL_HEIGHT } from '../model';
 import { Host } from '../net/host';
-import { joinUrl, type Phase } from '../net/protocol';
+import { joinUrl, type Phase, type ToPhone } from '../net/protocol';
 import { drawQr } from '../net/qr';
+
+export type GameId = 'climb' | 'brawl';
+type Game = Climb | Brawl;
+const create = (id: GameId, level: Level, size: number): Game => (id === 'climb' ? new Climb(level, size) : new Brawl(level, size));
 
 export interface GameStatus {
   url: string;
   ready: boolean;
   error: string;
   phase: Phase;
-  players: { name: string; color: string; score: number; rtt: number; keyboard: boolean }[];
+  players: { name: string; color: string; score: number; rtt: number; local: string }[];
 }
 
 const KEYBOARD = 'keyboard';
+export const GAME_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'w', 'x'];
 
 /** Ein laufendes Spiel im Beamerfenster. Hier kommen die Handys direkt an, ohne Umweg über das Bedienfenster. */
 export class GameSession {
-  private game: Climb;
+  private game: Game;
   private host: Host;
   private particles: Particle[] = [];
   private levelKey = '';
   private told = new Map<string, string>();
   private keys = new Set<string>();
   private keyJumps = 0;
+  private keyShots = 0;
   private stop = new AbortController();
 
-  constructor(surfaces: Surface[], aspect: number, size: number) {
-    this.game = new Climb(buildLevel(surfaces, aspect, size), size);
+  constructor(surfaces: Surface[], aspect: number, size: number, id: GameId) {
+    this.game = create(id, buildLevel(surfaces, aspect, size), size);
     this.host = new Host({
       join: (token) => this.game.join(token) !== null,
       leave: (token) => {
@@ -37,7 +45,9 @@ export class GameSession {
         this.told.delete(token);
       },
       input: (token, m) => {
-        this.game.input(token, m.x, m.j === 1, m.c);
+        this.game.input(token, {
+          x: m.x, jump: m.j === 1, jumps: m.c, aim: m.a, trigger: m.f === 1, shots: m.s,
+        });
         const p = this.game.players.find((q) => q.token === token);
         if (p) p.rtt = m.r;
       },
@@ -49,13 +59,24 @@ export class GameSession {
     addEventListener('blur', () => { this.keys.clear(); this.keyInput(); }, { signal });
   }
 
+  /** Wechselt das Spiel; die Handys bleiben dabei verbunden. */
+  play(id: GameId): void {
+    if (id === this.game.id) return;
+    const { players, level, size } = this.game;
+    this.game = create(id, level, size);
+    players.filter((p) => p.token !== BOT).forEach((p) => this.game.join(p.token));
+    this.particles = [];
+    this.told.clear();
+  }
+
   key(name: string, down: boolean, repeat: boolean): void {
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', ' '].includes(name) || repeat) return;
+    if (!!GAME_KEYS.includes(name) || repeat) return;
     if (down) {
       if (!this.game.join(KEYBOARD)) return;
       this.keyInput();
       this.keys.add(name);
       if (name === 'ArrowUp' || name === ' ') this.keyJumps++;
+      if (name === 'x') this.keyShots++;
     } else {
       this.keys.delete(name);
     }
@@ -64,7 +85,10 @@ export class GameSession {
 
   private keyInput(): void {
     const x = Number(this.keys.has('ArrowRight')) - Number(this.keys.has('ArrowLeft'));
-    this.game.input(KEYBOARD, x, this.keys.has('ArrowUp') || this.keys.has(' '), this.keyJumps);
+    this.game.input(KEYBOARD, {
+      x, jump: this.keys.has('ArrowUp') || this.keys.has(' '), jumps: this.keyJumps,
+      aim: Number(this.keys.has('ArrowDown')) - Number(this.keys.has('w')), trigger: this.keys.has('x'), shots: this.keyShots,
+    });
   }
 
   start(): void {
@@ -79,7 +103,7 @@ export class GameSession {
       phase: this.game.phase,
       players: this.game.players.map((p) => ({
         name: PLAYER_STYLES[p.style].name, color: PLAYER_STYLES[p.style].color,
-        score: p.score, rtt: p.rtt, keyboard: p.token === KEYBOARD,
+        score: p.score, rtt: p.rtt, local: p.token === KEYBOARD ? 'Tastatur' : p.token === BOT ? 'Computer' : '',
       })),
     };
   }
@@ -119,8 +143,13 @@ export class GameSession {
     else if (e.type === 'stomp') this.burst(e.x, e.y, 14, ['#fff', color], 260);
     else if (e.type === 'burn') this.burst(e.x, e.y, 26, ['#ff5a1f', '#ffb300'], 340);
     else if (e.type === 'portal') this.burst(e.x, e.y, 16, ['#c9b3ff', '#8bb8ff'], 260);
+    else if (e.type === 'hit') this.burst(e.x, e.y, 8, ['#fff', color], 240);
+    else if (e.type === 'boom') this.burst(e.x, e.y, 40, ['#ffe14a', '#ff7a3c', '#fff'], 560);
+    else if (e.type === 'out') this.burst(e.x, e.y, 40, [color, '#fff'], 520);
+    else if (e.type === 'pickup') this.burst(e.x, e.y, 14, ['#fff', '#ffe14a'], 240);
     else if (e.type === 'win') for (let i = 0; i < 6; i++) this.burst(((i + 0.5) / 6) * this.game.level.width, 260, 40, PLAYER_STYLES.map((s) => s.color), 620);
-    if (e.type !== 'jump' && e.type !== 'portal') this.host.send(e.player.token, { t: 'buzz', ms: e.type === 'win' ? 300 : 60 });
+    const buzz = { win: 300, out: 250, hit: 60, burn: 60, stomp: 60, star: 60, pickup: 30 }[e.type as string];
+    if (buzz) this.host.send(e.player.token, { t: 'buzz', ms: buzz });
   }
 
   private tellPhones(): void {
@@ -129,13 +158,20 @@ export class GameSession {
       if (p.token === KEYBOARD) continue;
       const style = PLAYER_STYLES[p.style];
       const words = phase === 'won' ? (winner === p ? 'Gewonnen!' : `${winner ? PLAYER_STYLES[winner.style].name : 'Niemand'} gewinnt`)
-        : phase === 'lobby' ? 'Aufwärmen' : `${p.score} ${p.score === 1 ? 'Stern' : 'Sterne'}`;
-      const message = { t: 'you', name: style.name, color: style.color, score: p.score, phase, text: words } as const;
+        : phase === 'lobby' ? 'Aufwärmen' : this.progress(p);
+      const message: ToPhone = { t: 'you', name: style.name, color: style.color, score: p.score, phase, text: words, pad: this.game.id === 'brawl' ? 'shoot' : 'jump' };
       const now = JSON.stringify(message);
       if (this.told.get(p.token) === now) continue;
       this.told.set(p.token, now);
       this.host.send(p.token, message);
     }
+  }
+
+  private progress(p: Player): string {
+    if (this.game.id === 'climb') return `${p.score} ${p.score === 1 ? 'Stern' : 'Sterne'}`;
+    const { lives, weapon, ammo } = p as Fighter;
+    if (!lives) return 'Ausgeschieden';
+    return `${'♥'.repeat(lives)} ${WEAPONS[weapon].name}${Number.isFinite(ammo) ? ` ${ammo}` : ''}`;
   }
 
   private draw(ctx: CanvasRenderingContext2D, t: number): void {
@@ -145,13 +181,21 @@ export class GameSession {
     ctx.scale(ctx.canvas.width / width, ctx.canvas.height / VIRTUAL_HEIGHT);
     drawLevel(ctx, game.level, game.size, t);
     if (game.phase === 'lobby') this.drawLobby(ctx, width, height);
-    if (game.star) drawStar(ctx, game.star.x, game.star.y, 26 * game.size, t);
-    for (const p of game.players) drawPlayer(ctx, p, game.size, t);
+    if (game.id === 'climb') {
+      if (game.star) drawStar(ctx, game.star.x, game.star.y, 26 * game.size, t);
+      for (const p of game.players) drawPlayer(ctx, p, game.size, t);
+    } else {
+      drawBattle(ctx, game, t);
+      drawFighters(ctx, game, t);
+    }
     drawParticles(ctx, this.particles);
-    if (game.phase !== 'lobby') drawScores(ctx, game);
+    if (game.phase !== 'lobby') {
+      if (game.id === 'climb') drawScores(ctx, game);
+      else drawLives(ctx, game);
+    }
     if (game.phase === 'countdown') {
       text(ctx, String(Math.ceil(game.timer)), width / 2, height * 0.42, 260 * (0.8 + 0.2 * (game.timer % 1)));
-      text(ctx, 'Hol dir 5 Sterne', width / 2, height * 0.64, 64);
+      text(ctx, game.id === 'climb' ? 'Hol dir 5 Sterne' : 'Der Letzte gewinnt', width / 2, height * 0.64, 64);
     }
     if (game.phase === 'won' && game.winner) {
       const style = PLAYER_STYLES[game.winner.style];

@@ -27,7 +27,10 @@ Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
 
 1. Oben auf **Spiel** umschalten und **Beamer starten**.
 2. QR-Code mit dem Handy scannen, bis zu vier Leute im selben WLAN.
-3. Links laufen, rechts oder mit Wischen nach oben springen. Wer zuerst fünf Sterne holt, gewinnt.
+3. Spiel wählen und **Runde starten**.
+
+- **Regalklettern:** Links laufen, rechts oder mit Wischen nach oben springen. Wer zuerst fünf Sterne holt, gewinnt.
+- **Möbelkrieg:** Handy quer halten. Links ist ein Joystick zum Laufen und Hoch- und Runterzielen, rechts unten springen, darüber schießen. Kisten bringen neue Waffen. Jeder hat drei Leben, allein spielt man gegen den Computer.
 
 Oberkanten von Flächen sind Plattformen, Kreise sind Portale. Rechts lässt sich das je Fläche ändern. Blaue Stufen ergänzt das Spiel selbst, damit alles erreichbar ist.
 

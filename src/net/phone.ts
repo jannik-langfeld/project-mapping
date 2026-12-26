@@ -2,7 +2,11 @@ import Peer, { type DataConnection } from 'peerjs';
 import { el } from '../dom';
 import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, type FromPhone, type ToPhone } from './protocol';
 
-/** Seite auf dem Handy: links laufen, rechts springen. */
+/** Tote Zone in der Mitte, danach von 0 bis 1 gleichmäßig ansteigend. */
+const axis = (v: number, dead: number): number => (Math.abs(v) < dead ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - dead) / (0.92 - dead)));
+const round = (v: number): number => Math.round(v * 100) / 100;
+
+/** Seite auf dem Handy: links laufen und hochwischen, rechts springen und je nach Spiel zielen. */
 export function startPhone(code: string): void {
   document.title = 'Controller · Project Mapping';
   document.body.className = 'phone';
@@ -16,7 +20,8 @@ export function startPhone(code: string): void {
   const thumb = el('div', { className: 'thumb' });
   const move = el('div', { className: 'pad move' }, el('span', { textContent: '◀' }), thumb, el('span', { textContent: '▶' }));
   const jump = el('div', { className: 'pad jump' }, 'Springen');
-  document.body.append(el('div', { className: 'bar' }, name, info, delay, start), move, jump);
+  const shoot = el('div', { className: 'pad shoot' }, 'Schießen');
+  document.body.append(el('div', { className: 'bar' }, name, info, delay, start), move, el('div', { className: 'right-side' }, shoot, jump));
 
   let conn: DataConnection | null = null;
   let fast: RTCDataChannel | null = null;
@@ -28,13 +33,17 @@ export function startPhone(code: string): void {
   let x = 0;
   let held: 0 | 1 = 0;
   let jumps = 0;
+  let aim = 0;
+  let trigger: 0 | 1 = 0;
+  let shots = 0;
+  let shooter = false;
   let rtt = 0;
 
   const post = (m: FromPhone): void => {
     if (fast?.readyState === 'open') fast.send(JSON.stringify(m));
     else if (conn?.open) conn.send(JSON.stringify(m));
   };
-  const send = (): void => post({ t: 'in', n: ++n, x, j: held, c: jumps, r: Math.round(rtt) });
+  const send = (): void => post({ t: 'in', n: ++n, x, j: held, c: jumps, a: aim, f: trigger, s: shots, r: Math.round(rtt) });
 
   const receive = (raw: unknown): void => {
     const m = JSON.parse(String(raw)) as ToPhone;
@@ -47,6 +56,11 @@ export function startPhone(code: string): void {
       name.textContent = m.name;
       info.textContent = m.text;
       start.hidden = m.phase !== 'lobby';
+      if (shooter !== (m.pad === 'shoot')) {
+        shooter = m.pad === 'shoot';
+        document.body.classList.toggle('shooter', shooter);
+        rest();
+      }
       document.body.style.setProperty('--player', m.color);
     } else if (m.t === 'buzz') {
       navigator.vibrate?.(m.ms);
@@ -103,6 +117,48 @@ export function startPhone(code: string): void {
     thumb.style.translate = `${raw * r.width * 0.5 * 0.8}px 0`;
     if (Math.abs(next - x) > 0.04 || (next === 0) !== (x === 0)) { x = next; send(); }
   };
+
+  // Joystick: Die Mitte ist dort, wo der Daumen aufsetzt.
+  const REACH = 58;
+  let origin = { x: 0, y: 0 };
+  // Hochkant gehalten ist die Shooter-Seite um 90 Grad gedreht, damit sie auch bei gesperrter Drehung quer passt.
+  const turned = (): boolean => shooter && innerHeight > innerWidth;
+  const stick = (e: PointerEvent): void => {
+    const sx = e.clientX - origin.x;
+    const sy = e.clientY - origin.y;
+    let [dx, dy] = turned() ? [sy, -sx] : [sx, sy];
+    const far = Math.hypot(dx, dy) / REACH;
+    if (far > 1) {
+      // Wer weiterzieht, nimmt die Mitte mit; so reagiert der Richtungswechsel sofort.
+      const back = 1 - 1 / far;
+      origin.x += sx * back;
+      origin.y += sy * back;
+      dx /= far;
+      dy /= far;
+    }
+    thumb.style.translate = `${dx}px ${dy}px`;
+    x = round(axis(dx / REACH, 0.25));
+    aim = round(axis(dy / REACH, 0.22));
+    send();
+  };
+  const placeStick = (e: PointerEvent): void => {
+    const r = move.getBoundingClientRect();
+    const [px, py] = turned() ? [e.clientY - r.top, r.right - e.clientX] : [e.clientX - r.left, e.clientY - r.top];
+    thumb.style.left = `${px - 38}px`;
+    thumb.style.top = `${py - 38}px`;
+    origin = { x: e.clientX, y: e.clientY };
+  };
+  function rest(): void {
+    moveId = null;
+    x = 0;
+    aim = 0;
+    held = 0;
+    trigger = 0;
+    thumb.removeAttribute('style');
+    for (const pad of [move, jump, shoot]) pad.classList.remove('on');
+    send();
+  }
+
   // Wischen nach oben springt; so lange der Finger oben bleibt, gilt die Sprungtaste als gehalten.
   let low = { y: 0, at: 0 };
   let swiped = false;
@@ -120,19 +176,26 @@ export function startPhone(code: string): void {
     }
   };
   move.addEventListener('pointerdown', (e) => {
+    if (moveId !== null) return;
     moveId = e.pointerId;
     move.setPointerCapture(e.pointerId);
     move.classList.add('on');
     low = { y: e.clientY, at: performance.now() };
-    steer(e);
+    if (shooter) placeStick(e);
+    else steer(e);
   });
-  move.addEventListener('pointermove', (e) => { if (e.pointerId === moveId) { steer(e); swipe(e); } });
+  move.addEventListener('pointermove', (e) => { if (e.pointerId === moveId) {
+    if (shooter) return stick(e);
+    steer(e);
+    swipe(e);
+  } });
   const release = (e: PointerEvent): void => {
     if (e.pointerId !== moveId) return;
     moveId = null;
     if (swiped) held = 0;
     swiped = false;
     x = 0;
+    aim = 0;
     thumb.style.translate = '0 0';
     move.classList.remove('on');
     send();
@@ -143,6 +206,12 @@ export function startPhone(code: string): void {
   const letGo = (): void => { held = 0; jump.classList.remove('on'); send(); };
   jump.addEventListener('pointerup', letGo);
   jump.addEventListener('pointercancel', letGo);
+
+  shoot.addEventListener('pointerdown', (e) => { shoot.setPointerCapture(e.pointerId); trigger = 1; shots++; shoot.classList.add('on'); send(); });
+  const stopFire = (): void => { trigger = 0; shoot.classList.remove('on'); send(); };
+  shoot.addEventListener('pointerup', stopFire);
+  shoot.addEventListener('pointercancel', stopFire);
+
   start.onclick = () => { if (conn?.open) conn.send(JSON.stringify({ t: 'start' } satisfies FromPhone)); };
   for (const type of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(type, (e) => e.preventDefault());
 
@@ -152,8 +221,7 @@ export function startPhone(code: string): void {
     lock = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null;
   };
   document.addEventListener('visibilitychange', () => {
-    x = 0;
-    held = 0;
+    rest();
     void awake();
   });
   document.addEventListener('pointerup', () => void awake());

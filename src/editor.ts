@@ -3,7 +3,7 @@ import { EFFECTS, MOODS, type Mood } from './effects';
 import { contains, distance, type Vec2 } from './geometry';
 import { drawLevel } from './game/draw';
 import { buildLevel, type Level } from './game/level';
-import type { GameStatus } from './game/session';
+import { GAME_KEYS, type GameId, type GameStatus } from './game/session';
 import { drawGuide } from './guide';
 import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
 import {
@@ -27,6 +27,11 @@ const TOOLS: { id: Tool; label: string; icon: string; tip: string }[] = [
   { id: 'polygon', label: 'Freie Form', icon: '✎', tip: 'Punkt für Punkt klicken. Klick auf den ersten Punkt oder Enter schließt die Form, Esc bricht ab.' },
 ];
 
+const GAMES: { id: GameId; name: string; text: string; keys: string }[] = [
+  { id: 'climb', name: 'Regalklettern', text: 'Wer zuerst fünf Sterne holt, gewinnt. Spring anderen auf den Kopf, um sie kurz zu bremsen.', keys: 'Pfeiltasten und Leertaste gehen auch.' },
+  { id: 'brawl', name: 'Möbelkrieg', text: 'Jeder hat drei Leben, der Letzte gewinnt. Kisten bringen neue Waffen. Allein spielst du gegen den Computer.', keys: 'Ohne Handy: Pfeiltasten, Leertaste springt, X schießt, W zielt hoch.' },
+];
+
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 
 export function startEditor(): void {
@@ -41,11 +46,13 @@ export function startEditor(): void {
   let showGuide = true;
   let mode: 'show' | 'game' = 'show';
   let figure = 1;
+  let gameId: GameId = 'climb';
   let game: GameStatus | null = null;
   let output: Window | null = null;
   let outputSeen = 0;
   let outputFullscreen = false;
   let aspect = 16 / 9;
+  let shownGame = '';
   let undo: string[] = [];
   let redo: string[] = [];
   let snapshot = JSON.stringify(store.map);
@@ -108,6 +115,8 @@ export function startEditor(): void {
   const effects = el('div', { className: 'effects' });
   const controls = el('div', { className: 'controls' });
   const qr = el('canvas', { width: 480, height: 480, className: 'qr' });
+  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => button(g.name, g.text, () => { gameId = g.id; shownGame = ''; refreshGame(); })));
+  const gameText = el('p', { className: 'none' });
   const gameHint = el('p', { className: 'none' });
   const players = el('ul', { className: 'players' });
   const startRound = el('button', { className: 'primary', textContent: 'Runde starten', onclick: () => tell({ type: 'start' }) });
@@ -117,8 +126,7 @@ export function startEditor(): void {
   const roles = el('div', { className: 'controls' });
   const gamePanel = el(
     'div', { className: 'game-panel controls' },
-    el('h2', { textContent: 'Regalklettern' }),
-    el('p', { className: 'none', textContent: 'Wer zuerst fünf Sterne holt, gewinnt. Spring anderen auf den Kopf, um sie kurz zu bremsen.' }),
+    gameChoice, gameText,
     qr, gameHint, players, startRound,
     el('label', { title: 'Kleiner für enge Regale, größer für eine leere Wand' }, 'Größe der Figuren', figureSize),
     roles,
@@ -165,21 +173,23 @@ export function startEditor(): void {
     );
   }
 
-  let shownGame = '';
   function refreshGame(): void {
     const open = output !== null && !output.closed;
     const key = JSON.stringify([open, game]);
     if (key === shownGame) return;
     shownGame = key;
+    const chosen = GAMES.find((g) => g.id === gameId)!;
+    [...gameChoice.children].forEach((b, i) => b.classList.toggle('on', GAMES[i] === chosen));
+    gameText.textContent = chosen.text;
     qr.hidden = !game?.ready;
     if (game?.ready) drawQr(qr.getContext('2d')!, game.url, 0, 0, qr.width);
     gameHint.textContent = !open ? 'Klicke auf „Beamer starten“, dann erscheint hier der QR-Code.'
       : !game?.ready ? game?.error || 'Verbindung wird aufgebaut …'
-      : 'Mit dem Handy scannen. Alle müssen im selben WLAN sein. Pfeiltasten und Leertaste gehen auch.';
+      : `Mit dem Handy scannen. Alle müssen im selben WLAN sein. ${chosen.keys}`;
     players.replaceChildren(...(game?.players ?? []).map((p) => {
       const dot = el('span', { className: 'dot' });
       dot.style.background = p.color;
-      return el('li', {}, dot, el('span', { className: 'name', textContent: p.name }), p.keyboard ? 'Tastatur' : p.rtt ? `${Math.round(p.rtt / 2)} ms` : '…');
+      return el('li', {}, dot, el('span', { className: 'name', textContent: p.name }), p.local ? p.local : p.rtt ? `${Math.round(p.rtt / 2)} ms` : '…');
     }));
     startRound.disabled = !game?.players.length || game.phase !== 'lobby';
   }
@@ -527,7 +537,7 @@ export function startEditor(): void {
     const target = e.target as HTMLElement;
     if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
     const key = e.key.toLowerCase();
-    const gameKey = ['ArrowLeft', 'ArrowRight', 'ArrowUp', ' '].includes(e.key);
+    const gameKey = GAME_KEYS.includes(e.key);
     if (mode === 'game' && gameKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (!e.repeat) tell({ type: 'key', key: e.key, down: true });
@@ -695,7 +705,7 @@ export function startEditor(): void {
       black,
       guide: showGuide && selected && !black && (mode === 'show' || drag) ? { surface: selected, corner } : null,
       pointer: showGuide && (mode === 'show' || drag) ? hover : null,
-      game: mode === 'game' ? { size: figure } : null,
+      game: mode === 'game' ? { id: gameId, size: figure } : null,
     };
     const text = JSON.stringify(frame);
     // Einmal je Sekunde auch ohne Änderung, falls das Fenster neu geladen wurde.

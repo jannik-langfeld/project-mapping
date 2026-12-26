@@ -74,7 +74,8 @@ export function startOutput(): void {
     last = now;
     const aspect = canvas.width / canvas.height;
     const game = frame?.game ?? null;
-    if (game && frame && !session) session = new GameSession(frame.map.surfaces, aspect, game.size);
+    if (game && session) session.play(game.id);
+    if (game && frame && !session) session = new GameSession(frame.map.surfaces, aspect, game.size, game.id);
     if (!game && session) {
       session.close();
       session = null;
