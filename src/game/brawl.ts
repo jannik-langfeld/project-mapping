@@ -1,5 +1,5 @@
 import { distance, type Vec2 } from '../geometry';
-import { Arena, IDLE, JUMP_SPEED, MAX_PLAYERS, RADIUS, type Player } from './arena';
+import { Arena, BOT, IDLE, JUMP_SPEED, RADIUS, type Player } from './arena';
 import { yAt, type Platform } from './level';
 
 export type WeaponId = 'blaster' | 'bazooka' | 'grenade' | 'laser' | 'confetti' | 'hook';
@@ -22,7 +22,6 @@ const CRATE_WEAPONS = (Object.keys(WEAPONS) as WeaponId[]).filter((w) => w !== '
 
 export const LIVES = 3;
 export const HEALTH = 100;
-export const BOT = 'bot';
 
 export interface Fighter extends Player {
   hp: number;
@@ -73,6 +72,7 @@ export function crossing(a: Vec2, b: Vec2, p: Platform): number | null {
 /** Möbelkrieg: Treffer kosten Energie, leere Energie kostet ein Leben, der Letzte gewinnt. */
 export class Brawl extends Arena<Fighter> {
   readonly id = 'brawl';
+  protected withBot = true;
   shots: Shot[] = [];
   beams: Beam[] = [];
   crates: Crate[] = [];
@@ -86,20 +86,13 @@ export class Brawl extends Arena<Fighter> {
     };
   }
 
-  /** Allein spielt man gegen den Computer. */
   protected prepare(): void {
     this.clear();
-    if (this.players.length === 1 && MAX_PLAYERS > 1) {
-      this.phase = 'lobby';
-      this.join(BOT);
-      this.phase = 'countdown';
-    }
     this.players.forEach((p) => this.refill(p));
   }
 
   protected reset(): void {
     this.clear();
-    this.players = this.players.filter((p) => p.token !== BOT);
     this.players.forEach((p) => {
       this.refill(p);
       this.spawn(p);
@@ -122,14 +115,6 @@ export class Brawl extends Arena<Fighter> {
     p.weapon = weapon;
     p.ammo = WEAPONS[weapon].ammo;
     p.cooldown = 0;
-  }
-
-  leave(token: string): void {
-    super.leave(token);
-    if (this.players.every((p) => p.token === BOT)) {
-      this.players = [];
-      this.toLobby();
-    }
   }
 
   private center = (p: Fighter): Vec2 => ({ x: p.x, y: p.y });

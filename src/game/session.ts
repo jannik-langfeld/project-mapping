@@ -1,17 +1,19 @@
-import { PLAYER_STYLES, type GameEvent, type Player } from './arena';
-import { BOT, Brawl, WEAPONS, type Fighter } from './brawl';
+import { BOT, PLAYER_STYLES, type GameEvent, type Player } from './arena';
+import { Brawl, LIVES, WEAPONS, type Fighter } from './brawl';
 import { Climb } from './climb';
-import { drawBattle, drawFighters, drawLevel, drawLives, drawParticles, drawPlayer, drawScores, drawStar, text, type Particle } from './draw';
+import { drawBattle, drawFighters, drawLevel, drawLives, drawParticles, drawPlayer, drawScores, drawStar, drawTanks, text, type Particle } from './draw';
 import { buildLevel, type Level } from './level';
+import { SHELLS, TANK_LIVES, Tanks, type Tank } from './tanks';
 import type { Surface } from '../model';
 import { VIRTUAL_HEIGHT } from '../model';
 import { Host } from '../net/host';
 import { joinUrl, type Phase, type ToPhone } from '../net/protocol';
 import { drawQr } from '../net/qr';
 
-export type GameId = 'climb' | 'brawl';
-type Game = Climb | Brawl;
-const create = (id: GameId, level: Level, size: number): Game => (id === 'climb' ? new Climb(level, size) : new Brawl(level, size));
+export type GameId = 'climb' | 'brawl' | 'tanks';
+type Game = Climb | Brawl | Tanks;
+const create = (id: GameId, level: Level, size: number): Game => 
+  id === 'climb' ? new Climb(level, size) : id === 'brawl' ? new Brawl(level, size) : new Tanks(level, size);
 
 export interface GameStatus {
   url: string;
@@ -75,7 +77,7 @@ export class GameSession {
       if (!this.game.join(KEYBOARD)) return;
       this.keyInput();
       this.keys.add(name);
-      if (name === 'ArrowUp' || name === ' ') this.keyJumps++;
+      if (name === ' ' || (name === 'ArrowUp' && this.game.id !== 'tanks')) this.keyJumps++;
       if (name === 'x') this.keyShots++;
     } else {
       this.keys.delete(name);
@@ -87,7 +89,7 @@ export class GameSession {
     const x = Number(this.keys.has('ArrowRight')) - Number(this.keys.has('ArrowLeft'));
     this.game.input(KEYBOARD, {
       x, jump: this.keys.has('ArrowUp') || this.keys.has(' '), jumps: this.keyJumps,
-      aim: Number(this.keys.has('ArrowDown')) - Number(this.keys.has('w')), trigger: this.keys.has('x'), shots: this.keyShots,
+      aim: Number(this.keys.has('ArrowDown')) - Number(this.keys.has('w') || (this.game.id === 'tanks' && this.keys.has('ArrowUp'))), trigger: this.keys.has('x'), shots: this.keyShots,
     });
   }
 
@@ -148,7 +150,7 @@ export class GameSession {
     else if (e.type === 'out') this.burst(e.x, e.y, 40, [color, '#fff'], 520);
     else if (e.type === 'pickup') this.burst(e.x, e.y, 14, ['#fff', '#ffe14a'], 240);
     else if (e.type === 'win') for (let i = 0; i < 6; i++) this.burst(((i + 0.5) / 6) * this.game.level.width, 260, 40, PLAYER_STYLES.map((s) => s.color), 620);
-    const buzz = { win: 300, out: 250, hit: 60, burn: 60, stomp: 60, star: 60, pickup: 30 }[e.type as string];
+    const buzz = { win: 300, out: 250, hit: 60, burn: 60, stomp: 60, star: 60, pickup: 30, turn: 200 }[e.type as string];
     if (buzz) this.host.send(e.player.token, { t: 'buzz', ms: buzz });
   }
 
@@ -159,7 +161,10 @@ export class GameSession {
       const style = PLAYER_STYLES[p.style];
       const words = phase === 'won' ? (winner === p ? 'Gewonnen!' : `${winner ? PLAYER_STYLES[winner.style].name : 'Niemand'} gewinnt`)
         : phase === 'lobby' ? 'Aufwärmen' : this.progress(p);
-      const message: ToPhone = { t: 'you', name: style.name, color: style.color, score: p.score, phase, text: words, pad: this.game.id === 'brawl' ? 'shoot' : 'jump' };
+      const { game } = this;
+      const waiting = phase !== 'lobby' && phase !== 'won' && (p.out || (game.id === 'tanks' && phase === 'play' && game.active !== p));
+      const message: ToPhone = { t: 'you', name: style.name, color: style.color, score: p.score, phase, text: words, pad: game.id === 'climb' ? 'jump' : 'shoot',
+        labels: game.id === 'tanks' ? ['Halten zum Schießen', `Geschoss: ${SHELLS[(p as Tank).shell].name}`] : ['Schießen', 'Springen'], wait: waiting };
       const now = JSON.stringify(message);
       if (this.told.get(p.token) === now) continue;
       this.told.set(p.token, now);
@@ -169,6 +174,12 @@ export class GameSession {
 
   private progress(p: Player): string {
     if (this.game.id === 'climb') return `${p.score} ${p.score === 1 ? 'Stern' : 'Sterne'}`;
+    if (this.game.id === 'tanks') {
+      const { active } = this.game;
+      const own = '♥'.repeat((p as Tank).lives);
+      if (!own) return 'Ausgeschieden';
+      return `${own} ${active === p ? 'Du bist dran' : active ? `${PLAYER_STYLES[active.style].name} ist dran` : ''}`;
+    }
     const { lives, weapon, ammo } = p as Fighter;
     if (!lives) return 'Ausgeschieden';
     return `${'♥'.repeat(lives)} ${WEAPONS[weapon].name}${Number.isFinite(ammo) ? ` ${ammo}` : ''}`;
@@ -184,6 +195,8 @@ export class GameSession {
     if (game.id === 'climb') {
       if (game.star) drawStar(ctx, game.star.x, game.star.y, 26 * game.size, t);
       for (const p of game.players) drawPlayer(ctx, p, game.size, t);
+    } else if (game.id === 'tanks') {
+      drawTanks(ctx, game, t);
     } else {
       drawBattle(ctx, game, t);
       drawFighters(ctx, game, t);
@@ -191,7 +204,8 @@ export class GameSession {
     drawParticles(ctx, this.particles);
     if (game.phase !== 'lobby') {
       if (game.id === 'climb') drawScores(ctx, game);
-      else drawLives(ctx, game);
+      else if (game.id === 'brawl') drawLives(ctx, game, LIVES);
+      else drawLives(ctx, game, TANK_LIVES);
     }
     if (game.phase === 'countdown') {
       text(ctx, String(Math.ceil(game.timer)), width / 2, height * 0.42, 260 * (0.8 + 0.2 * (game.timer % 1)));

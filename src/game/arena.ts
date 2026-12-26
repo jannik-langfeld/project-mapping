@@ -8,6 +8,8 @@ export const PLAYER_STYLES = [
   { name: 'Pink', color: '#ff5fb0' },
   { name: 'Grün', color: '#7dff5a' },
 ];
+/** Kennung des Computergegners. */
+export const BOT = 'bot';
 export const MAX_PLAYERS = PLAYER_STYLES.length;
 export const RADIUS = 26;
 
@@ -54,7 +56,7 @@ export interface Controls {
 }
 export const IDLE: Controls = { x: 0, jump: false, jumps: -1, aim: 0, trigger: false, shots: -1 };
 
-export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out';
+export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn';
 export interface GameEvent<P extends Player = Player> { type: Effect; x: number; y: number; player: P }
 
 /** Gemeinsame Grundlage der Spiele: Mitspieler, Laufen, Springen, Plattformen, Portale und Rundenablauf. */
@@ -64,6 +66,9 @@ export abstract class Arena<P extends Player = Player> {
   timer = 0;
   winner: P | null = null;
   events: GameEvent<P>[] = [];
+
+  /** Allein spielt man in diesem Spiel gegen den Computer. */
+  protected withBot = false;
 
   constructor(public level: Level, public size: number, protected random: () => number = Math.random) {}
 
@@ -78,6 +83,13 @@ export abstract class Arena<P extends Player = Player> {
   protected abstract tick(dt: number): void;
   protected abstract burn(p: P): void;
   protected fire(_p: P): void {}
+  protected pressed(p: P): void {
+    p.wanted = 0;
+  }
+  /** Gewünschtes Tempo von -1 bis 1. */
+  protected steering(p: P): number {
+    return p.input.x;
+  }
   /** Eigene Bewegung statt Laufen und Schwerkraft, zum Beispiel am Enterhaken. */
   protected carried(_p: P, _dt: number): boolean {
     return false;
@@ -109,7 +121,7 @@ export abstract class Arena<P extends Player = Player> {
 
   leave(token: string): void {
     this.players = this.players.filter((p) => p.token !== token);
-    if (!this.players.length) this.toLobby();
+    if (this.players.every((p) => p.token === BOT)) this.toLobby();
   }
 
   input(token: string, next: Controls): void {
@@ -117,12 +129,13 @@ export abstract class Arena<P extends Player = Player> {
     if (!p) return;
     const last = p.input;
     p.input = next;
-    if (last.jumps >= 0 && next.jumps > last.jumps) p.wanted = 0;
+    if (last.jumps >= 0 && next.jumps > last.jumps) this.pressed(p);
     if (last.shots >= 0 && next.shots > last.shots) this.fire(p);
   }
 
   start(): void {
     if (this.phase !== 'lobby' || !this.players.length) return;
+    if (this.withBot && this.players.length === 1) this.join(BOT);
     this.phase = 'countdown';
     this.timer = 3;
     this.winner = null;
@@ -132,6 +145,7 @@ export abstract class Arena<P extends Player = Player> {
 
   toLobby(): void {
     this.phase = 'lobby';
+    this.players = this.players.filter((p) => p.token !== BOT);
     this.reset();
   }
 
@@ -153,7 +167,7 @@ export abstract class Arena<P extends Player = Player> {
     p.ground = null;
   }
 
-  private burns(x: number, y: number): boolean {
+  protected burns(x: number, y: number): boolean {
     const feet = { x, y: y + RADIUS * this.size * 1.2 };
     return this.level.lava.some((z) => contains(z.outline, { x, y }) || contains(z.outline, feet));
   }
@@ -193,10 +207,11 @@ export abstract class Arena<P extends Player = Player> {
     p.loose = Math.max(0, p.loose - dt);
     const free = !this.carried(p, dt);
 
-    const wish = frozen ? 0 : p.input.x * RUN_SPEED * size;
+    const go = frozen ? 0 : this.steering(p);
+    const wish = go * RUN_SPEED * size;
     const grip = p.loose > 0 ? 1.5 : p.ground ? 14 : 7;
     if (free) p.vx += (wish - p.vx) * Math.min(1, grip * dt);
-    if (Math.abs(p.input.x) > 0.1 && !frozen) p.dir = p.input.x > 0 ? 1 : -1;
+    if (Math.abs(go) > 0.1) p.dir = go > 0 ? 1 : -1;
 
     if (!frozen && p.wanted < 0.12 && p.air < 0.09) {
       p.vy = -JUMP_SPEED * Math.sqrt(size);

@@ -56,6 +56,9 @@ export function startPhone(code: string): void {
       name.textContent = m.name;
       info.textContent = m.text;
       start.hidden = m.phase !== 'lobby';
+      shoot.textContent = m.labels[0];
+      jump.textContent = m.labels[1];
+      document.body.classList.toggle('wait', m.wait);
       if (shooter !== (m.pad === 'shoot')) {
         shooter = m.pad === 'shoot';
         document.body.classList.toggle('shooter', shooter);

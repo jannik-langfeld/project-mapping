@@ -30,6 +30,7 @@ const TOOLS: { id: Tool; label: string; icon: string; tip: string }[] = [
 const GAMES: { id: GameId; name: string; text: string; keys: string }[] = [
   { id: 'climb', name: 'Regalklettern', text: 'Wer zuerst fünf Sterne holt, gewinnt. Spring anderen auf den Kopf, um sie kurz zu bremsen.', keys: 'Pfeiltasten und Leertaste gehen auch.' },
   { id: 'brawl', name: 'Möbelkrieg', text: 'Jeder hat drei Leben, der Letzte gewinnt. Kisten bringen neue Waffen. Allein spielst du gegen den Computer.', keys: 'Ohne Handy: Pfeiltasten, Leertaste springt, X schießt, W zielt hoch.' },
+  { id: 'tanks', name: 'Panzerschlacht', text: 'Reihum fahren, zielen, schießen. Volltreffer kosten zwei Leben, nahe Einschläge eins. Achte auf den Wind. Allein spielst du gegen den Computer.', keys: 'Ohne Handy: links und rechts fahren, hoch und runter zielen, X halten und loslassen, Leertaste wechselt das Geschoss.' },
 ];
 
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];

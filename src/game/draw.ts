@@ -1,7 +1,8 @@
 import { PLAYER_STYLES, RADIUS, type Player } from './arena';
-import { aimDirection, GRENADE_SPEED, HEALTH, LIVES, WEAPONS, type Brawl, type Fighter } from './brawl';
+import { aimDirection, GRENADE_SPEED, HEALTH, WEAPONS, type Brawl, type Fighter } from './brawl';
 import { STARS_TO_WIN, type Climb } from './climb';
 import type { Level, Zone } from './level';
+import { SHELLS, type Tank, type Tanks } from './tanks';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -349,12 +350,146 @@ export function drawBattle(ctx: Ctx, game: Brawl, t: number): void {
   }
 }
 
-export function drawLives(ctx: Ctx, game: Brawl): void {
-  const gap = 230;
+export function drawLives(ctx: Ctx, game: Brawl | Tanks, max: number): void {
+  const gap = max * 52 + 74;
   const x0 = game.level.width / 2 - ((game.players.length - 1) * gap) / 2;
   game.players.forEach((p, i) => {
-    for (let k = 0; k < LIVES; k++) {
-      drawHeart(ctx, x0 + i * gap + (k - (LIVES - 1) / 2) * 52, 44, 17, PLAYER_STYLES[p.style].color, k < p.lives);
+    for (let k = 0; k < max; k++) {
+      drawHeart(ctx, x0 + i * gap + (k - (max - 1) / 2) * 52, 44, 17, PLAYER_STYLES[p.style].color, k < p.lives);
     }
   });
+}
+
+function drawTank(ctx: Ctx, p: Tank, size: number): void {
+  const r = RADIUS * size;
+  const { color } = PLAYER_STYLES[p.style];
+  const slope = p.ground ? Math.atan2(p.ground.b.y - p.ground.a.y, p.ground.b.x - p.ground.a.x) : 0;
+  ctx.save();
+  ctx.translate(p.x, p.y + r);
+  ctx.rotate(slope);
+  ctx.translate(0, -r);
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = r * 0.1;
+  // Rohr zuerst, der Turm verdeckt den Ansatz.
+  ctx.save();
+  ctx.translate(0, -r * 0.3);
+  ctx.rotate(-slope);
+  ctx.scale(p.dir, 1);
+  ctx.rotate(-p.angle);
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.rect(0, -r * 0.18, r * 1.6, r * 0.36);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.15, r * 0.68, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(-r * 1.3, -r * 0.2, r * 2.6, r * 0.7, r * 0.2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#3a4050';
+  ctx.beginPath();
+  ctx.roundRect(-r * 1.4, r * 0.35, r * 2.8, r * 0.65, r * 0.32);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#aab2c4';
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath();
+    ctx.arc(i * r * 0.52, r * 0.67, r * 0.17, 0, TAU);
+    ctx.fill();
+  }
+  // Augen, damit es ein kleines Wesen bleibt.
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(p.dir * r * 0.15 + side * r * 0.24, -r * 0.42, r * 0.19, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.arc(p.dir * r * 0.22 + side * r * 0.24, -r * 0.42, r * 0.1, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawTanks(ctx: Ctx, game: Tanks, t: number): void {
+  const { size, active, level } = game;
+  const r = RADIUS * size;
+  const mine = game.phase === 'play' && active && !active.out ? active : null;
+  if (mine) {
+    ctx.fillStyle = PLAYER_STYLES[mine.style].color;
+    ctx.globalAlpha = 0.4;
+    mine.lastTrail.forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, TAU);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+  for (const p of game.players) {
+    if (p.out) continue;
+    drawTank(ctx, p, size);
+    const canAim = game.phase === 'lobby' || p === mine;
+    if (canAim && !game.shells.some((s) => s.owner === p)) {
+      ctx.fillStyle = PLAYER_STYLES[p.style].color;
+      for (let i = 1; i <= 6; i++) {
+        const d = r * (1.9 + i * 0.7);
+        ctx.globalAlpha = 0.9 - i * 0.12;
+        ctx.beginPath();
+        ctx.arc(p.x + Math.cos(p.angle) * p.dir * d, p.y - r * 0.3 - Math.sin(p.angle) * d, 5, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (p.charge !== null || (p === mine && p.lastPower > 0)) {
+      const w = 190;
+      const y = p.y + r * 1.5;
+      const x = Math.min(level.width - w - 10, Math.max(10, p.x - w / 2));
+      const top = y + 24 > level.height ? p.y - r * 3.4 : y;
+      ctx.fillStyle = 'rgba(0,0,0,.8)';
+      ctx.fillRect(x - 4, top - 4, w + 8, 26);
+      const power = p.charge ?? 0;
+      ctx.fillStyle = `hsl(${110 - power * 110} 95% 58%)`;
+      ctx.fillRect(x, top, w * power, 18);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, top, w, 18);
+      // Strich beim letzten Schuss, um sich heranzutasten.
+      ctx.fillStyle = '#fff';
+      if (p.lastPower > 0) ctx.fillRect(x + w * p.lastPower - 2, top - 7, 4, 32);
+    }
+    if (p === mine) {
+      const y = p.y - r * 2.6 - Math.abs(Math.sin(t * 4)) * 14;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 18, y - 20);
+      ctx.lineTo(p.x + 18, y - 20);
+      ctx.lineTo(p.x, y + 4);
+      ctx.closePath();
+      ctx.fillStyle = PLAYER_STYLES[p.style].color;
+      ctx.fill();
+      if (p.shell !== 'normal') text(ctx, SHELLS[p.shell].name, p.x, y - 42, 26, SHELLS[p.shell].color);
+    }
+  }
+  for (const s of game.shells) {
+    const k = s.id === 'big' ? 0.75 : s.id === 'triple' ? 0.34 : 0.45;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, r * k, 0, TAU);
+    ctx.fillStyle = SHELLS[s.id].color;
+    ctx.fill();
+    ctx.strokeStyle = PLAYER_STYLES[s.owner.style].color;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  if (game.phase !== 'play' || !active) return;
+  const cx = level.width / 2;
+  const { name, color } = PLAYER_STYLES[active.style];
+  text(ctx, `${name} ist dran  ${Math.max(0, Math.ceil(game.turnTime))}`, cx, 108, 40, color);
+  if (!game.wind) return text(ctx, 'kein Wind', cx, 156, 28, '#a9d8ff');
+  const strength = Math.abs(game.wind) / 36;
+  text(ctx, `Wind ${game.wind > 0 ? '→' : '←'} ${strength}`, cx, 156, 30, '#a9d8ff');
 }

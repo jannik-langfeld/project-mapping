@@ -23,7 +23,7 @@ export type FromPhone = PhoneInput | PhonePing | PhoneAction;
 
 export type ToPhone =
   | { t: 'pong'; at: number }
-  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad }
+  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean }
   | { t: 'full' }
   | { t: 'buzz'; ms: number };
 

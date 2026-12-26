@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { IDLE, MAX_PLAYERS, RADIUS, type Arena, type Player } from '../src/game/arena';
-import { aimDirection, BOT, Brawl, crossing, HEALTH, LIVES, type WeaponId } from '../src/game/brawl';
+import { BOT, IDLE, MAX_PLAYERS, RADIUS, type Arena, type Player } from '../src/game/arena';
+import { aimDirection, Brawl, crossing, HEALTH, LIVES, type WeaponId } from '../src/game/brawl';
 import { Climb, STARS_TO_WIN } from '../src/game/climb';
 import { buildLevel, JUMP_HEIGHT, JUMP_REACH, topEdges, type Level } from '../src/game/level';
+import { Tanks, TANK_LIVES, TURN_TIME, type Tank } from '../src/game/tanks';
 import { createSurface, type Role, type Surface } from '../src/model';
 import { readPhone } from '../src/net/protocol';
 
@@ -218,6 +219,113 @@ describe('Möbelkrieg', () => {
     run(g, 3);
     expect(late.out).toBe(true);
     expect(g.phase).toBe('play');
+  });
+});
+
+describe('Panzerschlacht', () => {
+  const battle = (n = 2, surfaces: Surface[] = []): Tanks => {
+    const g = new Tanks(buildLevel(surfaces, 16 / 9, 1), 1);
+    for (const t of ['a', 'b', 'c', 'd'].slice(0, n)) g.join(t);
+    g.start();
+    run(g, 3.05);
+    g.wind = 0;
+    return g;
+  };
+  const shoot = (g: Tanks, p: Tank, seconds: number): void => {
+    g.input(p.token, { ...IDLE, trigger: true, shots: 1 });
+    run(g, seconds);
+    g.input(p.token, { ...IDLE, shots: 1 });
+    g.update(1 / 120);
+  };
+
+  it('lässt nur den fahren, zielen und schießen, der dran ist', () => {
+    const g = battle();
+    const [a, b] = g.players;
+    expect(g.active).toBe(a);
+    const before = { x: b.x, angle: b.angle };
+    g.input('b', { ...IDLE, x: 1, aim: -1, trigger: true });
+    run(g, 1);
+    expect({ x: b.x, angle: b.angle }).toEqual(before);
+    expect(b.charge).toBeNull();
+    const x = a.x;
+    g.input('a', { ...IDLE, x: 1, aim: -1 });
+    run(g, 10);
+    expect(Math.abs(a.x - x)).toBeGreaterThan(100);
+    expect(Math.abs(a.x - x)).toBeLessThan(450);
+    expect(a.angle).toBeGreaterThan(1.5);
+  });
+
+  it('schießt weiter, je länger man hält, und gibt danach ab', () => {
+    const reach = [0.4, 0.9].map((s) => {
+      const g = battle();
+      const [a, b] = g.players;
+      Object.assign(a, { x: 100, y: 1040, dir: 1, angle: 0.8 });
+      Object.assign(b, { x: 1900 });
+      shoot(g, a, s);
+      let end = 0;
+      for (let i = 0; i < 600 && g.shells.length; i++) { end = g.shells[0].x; g.update(1 / 60); }
+      run(g, 1.5);
+      expect(g.active).toBe(b);
+      return end;
+    });
+    expect(reach[1]).toBeGreaterThan(reach[0] + 200);
+  });
+
+  it('wertet einen kurzen Tipp nicht als Schuss', () => {
+    const g = battle();
+    shoot(g, g.players[0], 0.05);
+    expect(g.shells).toHaveLength(0);
+    expect(g.active).toBe(g.players[0]);
+  });
+
+  it('zieht bei Volltreffern zwei Leben ab und beendet das Spiel', () => {
+    const g = battle();
+    const [a, b] = g.players;
+    for (let i = 0; i < TANK_LIVES / 2; i++) {
+      Object.assign(a, { x: 400, y: 1040, dir: 1, angle: 0, vx: 0, vy: 0 });
+      Object.assign(b, { x: 700, y: 1040, vx: 0, vy: 0 });
+      g.active = a;
+      Object.assign(g, { stage: 'aim' });
+      a.lastPower = 0;
+      shoot(g, a, 1.7);
+      run(g, 1);
+      expect(b.lives).toBe(TANK_LIVES - 2 * (i + 1));
+      if (b.lives) run(g, 0.8);
+    }
+    run(g, 1.5);
+    expect(g.phase).toBe('won');
+    expect(g.winner).toBe(a);
+  });
+
+  it('geht weiter, wenn jemand nichts tut oder geht', () => {
+    const g = battle(3);
+    run(g, TURN_TIME + 0.2);
+    expect(g.active!.token).toBe('b');
+    g.leave('b');
+    expect(g.active!.token).toBe('c');
+    g.leave('c');
+    expect(g.phase).toBe('won');
+  });
+
+  it('hat einen Computer, der ein stehendes Ziel irgendwann besiegt', () => {
+    const g = battle(1, [box(0.05, 0.6, 0.2, 0.1), box(0.7, 0.4, 0.25, 0.1)]);
+    expect(g.players[1].token).toBe(BOT);
+    for (let i = 0; i < 25 && g.phase === 'play'; i++) {
+      run(g, 1);
+      if (g.active?.token === 'a') g.turnTime = 0;
+      run(g, 12);
+    }
+    expect(g.phase).not.toBe('play');
+    expect(g.players[0].lives === 0 || g.phase === 'lobby').toBe(true);
+  });
+
+  it('wechselt nur zu Geschossen, die noch da sind', () => {
+    const g = battle();
+    const a = g.players[0];
+    a.stock.triple = 0;
+    g.input('a', { ...IDLE, jumps: 0 });
+    g.input('a', { ...IDLE, jumps: 1 });
+    expect(a.shell).toBe('big');
   });
 });
 

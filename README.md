@@ -31,6 +31,7 @@ Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
 
 - **Regalklettern:** Links laufen, rechts oder mit Wischen nach oben springen. Wer zuerst fünf Sterne holt, gewinnt.
 - **Möbelkrieg:** Handy quer halten. Links ist ein Joystick zum Laufen und Hoch- und Runterzielen, rechts unten springen, darüber schießen. Kisten bringen neue Waffen. Jeder hat drei Leben, allein spielt man gegen den Computer.
+- **Panzerschlacht:** Reihum. Joystick links und rechts fährt, hoch und runter stellt das Rohr. Schießen halten lädt die Kraft auf, loslassen feuert. Der andere Knopf wechselt das Geschoss. Volltreffer kosten zwei von vier Leben, nahe Einschläge eins.
 
 Oberkanten von Flächen sind Plattformen, Kreise sind Portale. Rechts lässt sich das je Fläche ändern. Blaue Stufen ergänzt das Spiel selbst, damit alles erreichbar ist.
 
