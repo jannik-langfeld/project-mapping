@@ -1,6 +1,6 @@
 import { distance, type Vec2 } from '../geometry';
 import { Arena, BOT, IDLE, JUMP_SPEED, RADIUS, type Player } from './arena';
-import { yAt, type Platform } from './level';
+import { crossing, hop, isClear, yAt } from './level';
 
 export type WeaponId = 'blaster' | 'bazooka' | 'grenade' | 'laser' | 'confetti' | 'hook';
 export interface Weapon {
@@ -36,6 +36,7 @@ export interface Fighter extends Player {
   wantsShot: number;
   /** Geglättete Zielrichtung, mit der gezeichnet und geschossen wird. */
   look: number;
+  hurtWait: number;
 }
 
 export const GRENADE_SPEED = 1050;
@@ -73,19 +74,6 @@ export interface Shot {
 export interface Beam { a: Vec2; b: Vec2; life: number; color: string }
 export interface Crate { x: number; y: number; vy: number; on: boolean; item: WeaponId | 'heart' }
 
-/** Schnittpunkt zweier Strecken als Anteil auf der ersten, sonst null. */
-export function crossing(a: Vec2, b: Vec2, p: Platform): number | null {
-  const rx = b.x - a.x;
-  const ry = b.y - a.y;
-  const sx = p.b.x - p.a.x;
-  const sy = p.b.y - p.a.y;
-  const den = rx * sy - ry * sx;
-  if (Math.abs(den) < 1e-9) return null;
-  const t = ((p.a.x - a.x) * sy - (p.a.y - a.y) * sx) / den;
-  const u = ((p.a.x - a.x) * ry - (p.a.y - a.y) * rx) / den;
-  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
-}
-
 /** Möbelkrieg: Treffer kosten Energie, leere Energie kostet ein Leben, der Letzte gewinnt. */
 export class Brawl extends Arena<Fighter> {
   readonly id = 'brawl';
@@ -99,7 +87,7 @@ export class Brawl extends Arena<Fighter> {
   protected create(base: Player): Fighter {
     return {
       ...base, hp: HEALTH, lives: this.phase === 'lobby' ? LIVES : 0, out: this.phase !== 'lobby',
-      weapon: 'blaster', ammo: Infinity, cooldown: 0, respawn: 0, shield: 1.5, hook: null, wantsShot: 0, look: 0,
+      weapon: 'blaster', ammo: Infinity, cooldown: 0, respawn: 0, shield: 1.5, hook: null, wantsShot: 0, look: 0, hurtWait: 0,
     };
   }
 
@@ -157,7 +145,7 @@ export class Brawl extends Arena<Fighter> {
     const dir = this.direction(p);
     const weapon = p.weapon;
     const k = Math.sqrt(this.size);
-    p.cooldown = WEAPONS[weapon].cooldown;
+    p.cooldown = WEAPONS[weapon].cooldown * (p.power?.id === 'rapid' ? 0.45 : 1);
     p.shield = 0;
     const add = (kind: Shot['kind'], angle: number, speed: number): void => {
       const c = Math.cos(angle);
@@ -178,12 +166,11 @@ export class Brawl extends Arena<Fighter> {
   }
 
   /** Erste getroffene Kante auf dem Weg; ergänzte Stufen lassen Schüsse durch. */
-  private wall(a: Vec2, b: Vec2, helpers = false): { t: number; platform: Platform } | null {
-    let hit: { t: number; platform: Platform } | null = null;
-    for (const platform of this.level.platforms) {
-      if (platform.helper && !helpers) continue;
-      const t = crossing(a, b, platform);
-      if (t !== null && (!hit || t < hit.t)) hit = { t, platform };
+  private wall(a: Vec2, b: Vec2, helpers = false): { t: number; edge: { a: Vec2; b: Vec2 } } | null {
+    let hit: { t: number; edge: { a: Vec2; b: Vec2 } } | null = null;
+    for (const edge of helpers ? [...this.level.edges, ...this.level.platforms.filter((p) => p.helper)] : this.level.edges) {
+      const t = crossing(a, b, edge);
+      if (t !== null && (!hit || t < hit.t)) hit = { t, edge };
     }
     return hit;
   }
@@ -207,6 +194,10 @@ export class Brawl extends Arena<Fighter> {
   private shootLaser(p: Fighter, dir: Vec2): void {
     const { a, b } = this.along(p, dir, 2600);
     for (const { q } of this.onLine(p, a, b)) this.hurt(q, 38, dir.x * 420, dir.y * 420 - 150);
+    const steps = Math.ceil(distance(a, b) / 30);
+    for (let i = 1, left = 3; i <= steps && left > 0; i++) {
+      if (this.machines?.hit(a.x + ((b.x - a.x) * i) / steps, a.y + ((b.y - a.y) * i) / steps, 6, 38)) left--;
+    }
     this.beams.push({ a, b, life: 0.3, color: WEAPONS.laser.color });
   }
 
@@ -230,9 +221,9 @@ export class Brawl extends Arena<Fighter> {
     const dx = p.hook.x - p.x;
     const dy = p.hook.y - p.y;
     const d = Math.hypot(dx, dy);
-    if (d < RADIUS * 0.5 * this.size || p.hook.time <= 0) {
+    if (d < RADIUS * 1.15 * this.size || p.hook.time <= 0) {
       // Kleiner Schwung nach oben, damit man auf der Kante landet statt darunter.
-      p.vy = dy <= 0 ? -JUMP_SPEED * 0.65 * Math.sqrt(this.size) : 0;
+      p.vy = dy <= RADIUS * this.size ? -JUMP_SPEED * 0.65 * Math.sqrt(this.size) : 0;
       p.loose = 0.3;
       p.hook = null;
       return false;
@@ -273,17 +264,34 @@ export class Brawl extends Arena<Fighter> {
     if (this.phase === 'play') p.lives--;
   }
 
-  private explode(x: number, y: number, radius: number, damage: number, owner: Fighter): void {
-    const reach = radius * Math.sqrt(this.size);
-    this.events.push({ type: 'boom', x, y, player: owner });
-    for (const p of this.players) {
-      if (p.out) continue;
-      const d = Math.hypot(p.x - x, p.y - y);
-      if (d > reach + RADIUS * this.size) continue;
-      const force = 1 - 0.6 * Math.min(1, d / reach);
-      const n = Math.max(1, d);
-      this.hurt(p, damage * force * (p === owner ? 0.5 : 1), ((p.x - x) / n) * 850 * force, ((p.y - y) / n) * 600 * force - 420 * force);
-    }
+  protected harm(p: Fighter, damage: number, vx: number, vy: number): void {
+    // Dauerhafte Gefahren sollen nicht in jedem Rechenschritt treffen.
+    if (p.hurtWait > 0) return;
+    const before = p.hp;
+    this.hurt(p, damage, vx, vy);
+    if (p.hp < before) p.hurtWait = 0.55;
+  }
+
+  protected heal(p: Fighter, amount: number): boolean {
+    if (p.hp >= HEALTH) return false;
+    p.hp = Math.min(HEALTH, p.hp + amount);
+    return true;
+  }
+
+  protected giveWeapon(p: Fighter): boolean {
+    if (p.weapon !== 'blaster') return false;
+    this.arm(p, CRATE_WEAPONS[Math.floor(this.random() * CRATE_WEAPONS.length)]);
+    return true;
+  }
+
+  protected giveShield(p: Fighter, seconds: number): void {
+    p.shield = Math.max(p.shield, seconds);
+  }
+
+  protected blast(x: number, y: number, radius: number, damage: number, owner: Fighter | null): void {
+    // Explosionen von Waffen treffen auch kurz nach einem anderen Treffer.
+    if (owner) this.players.forEach((p) => { p.hurtWait = 0; });
+    super.blast(x, y, radius, damage, owner);
   }
 
   protected tick(dt: number): void {
@@ -292,6 +300,7 @@ export class Brawl extends Arena<Fighter> {
       p.cooldown = Math.max(0, p.cooldown - dt);
       p.shield = Math.max(0, p.shield - dt);
       p.wantsShot = Math.max(0, p.wantsShot - dt);
+      p.hurtWait = Math.max(0, p.hurtWait - dt);
       moveLook(p, dt);
       const ready = !p.out && !p.hook && p.cooldown === 0 && p.stunned === 0 && this.phase !== 'countdown' && this.phase !== 'won';
       if (ready && (p.input.trigger || p.wantsShot > 0)) this.shoot(p);
@@ -323,18 +332,21 @@ export class Brawl extends Arena<Fighter> {
     const a = { x: s.x, y: s.y };
     const b = { x: s.x + s.vx * dt, y: s.y + s.vy * dt };
     const boom = (): boolean => {
-      if (s.kind === 'rocket') this.explode(s.x, s.y, 150, 52, s.owner);
-      if (s.kind === 'grenade') this.explode(s.x, s.y, 175, 62, s.owner);
+      // Ein Stück vor der Wand zünden, sonst verdeckt die getroffene Kante alles.
+      const v = Math.max(1, Math.hypot(s.vx, s.vy));
+      const at = { x: s.x - (s.vx / v) * 4, y: s.y - (s.vy / v) * 4 };
+      if (s.kind === 'rocket') this.blast(at.x, at.y, 150, 52, s.owner);
+      if (s.kind === 'grenade') this.blast(at.x, at.y, 175, 62, s.owner);
       return false;
     };
     const hit = this.wall(a, b);
     if (hit) {
-      const { t, platform } = hit;
+      const { t, edge } = hit;
       s.x = a.x + (b.x - a.x) * t;
       s.y = a.y + (b.y - a.y) * t;
       if (s.kind !== 'grenade') return boom();
-      const len = distance(platform.a, platform.b);
-      const n = { x: (platform.b.y - platform.a.y) / len, y: -(platform.b.x - platform.a.x) / len };
+      const len = distance(edge.a, edge.b);
+      const n = { x: (edge.b.y - edge.a.y) / len, y: -(edge.b.x - edge.a.x) / len };
       const v = s.vx * n.x + s.vy * n.y;
       s.vx = (s.vx - 2 * v * n.x) * 0.6;
       s.vy = (s.vy - 2 * v * n.y) * 0.6;
@@ -348,6 +360,9 @@ export class Brawl extends Arena<Fighter> {
     if (s.kind === 'grenade' && s.age > 1.5) return boom();
     if (s.kind === 'confetti' && s.age > 0.45) return false;
     if (s.x < -80 || s.x > this.level.width + 80 || s.y < -900 || s.y > this.level.height + 80) return false;
+    if (this.machines?.hit(s.x, s.y, 8 * this.size, s.kind === 'bullet' ? 17 : 9)) {
+      return boom();
+    }
     for (const p of this.targets(s.owner)) {
       if (Math.hypot(p.x - s.x, p.y - s.y) > (RADIUS + (s.kind === 'confetti' ? 6 : 10)) * this.size) continue;
       if (s.kind === 'rocket' || s.kind === 'grenade') return boom();
@@ -365,7 +380,12 @@ export class Brawl extends Arena<Fighter> {
       this.nextCrate = 4 + this.random() * 3;
       if (this.crates.length < 4) {
         const item = this.random() < 0.18 ? 'heart' : CRATE_WEAPONS[Math.floor(this.random() * CRATE_WEAPONS.length)];
-        this.crates.push({ x: this.level.width * (0.06 + 0.88 * this.random()), y: -40, vy: 170, on: false, item });
+        const { box, solids } = this.level;
+        const x = box.x + box.w * (0.06 + 0.88 * this.random());
+        // Kisten starten oben im Spielfeld, unter Decken an der ersten freien Stelle.
+        let y = box.y;
+        while (y < box.y + box.h && !isClear(solids, x, y, 26 * this.size)) y += 12;
+        if (y < box.y + box.h) this.crates.push({ x, y, vy: 170, on: false, item });
       }
     }
     const half = 24 * this.size;
@@ -395,28 +415,78 @@ export class Brawl extends Arena<Fighter> {
     this.crates.forEach((c) => { c.on = false; });
   }
 
+  private hops = new Map<string, { from: number; to: number } | null>();
+  private hopsFor: unknown = null;
+  /** Wohin der laufende Sprung des Computers führt. */
+  private landing: number | null = null;
+
+  /** Nächster Schritt des Computers über die Bretter zum Ziel, null auf demselben Brett. */
+  private route(p: Fighter, goal: Vec2): { x: number; jump: boolean } | null {
+    const { platforms } = this.level;
+    if (!p.ground && this.landing !== null) return { x: this.landing, jump: false };
+    this.landing = null;
+    if (this.hopsFor !== this.level) {
+      this.hops.clear();
+      this.hopsFor = this.level;
+    }
+    const below = (v: Vec2): number => {
+      let best = -1;
+      platforms.forEach((f, i) => {
+        if (v.x < f.a.x - 12 || v.x > f.b.x + 12 || yAt(f, v.x) < v.y - 4) return;
+        if (best < 0 || yAt(f, v.x) < yAt(platforms[best], v.x)) best = i;
+      });
+      return best;
+    };
+    const [start, end] = [below(p), below(goal)];
+    if (start < 0 || end < 0 || start === end) return null;
+    const link = (i: number, j: number): { from: number; to: number } | null => {
+      const key = `${i}-${j}`;
+      let h = this.hops.get(key);
+      if (h === undefined) this.hops.set(key, (h = hop(this.level, platforms[i], platforms[j], this.size)));
+      return h;
+    };
+    const back = new Map([[start, -1]]);
+    for (const i of back.keys()) {
+      if (i === end) break;
+      platforms.forEach((_, j) => { if (!back.has(j) && link(i, j)) back.set(j, i); });
+    }
+    if (!back.has(end)) return null;
+    let next = end;
+    while (back.get(next) !== start) next = back.get(next)!;
+    const h = link(start, next)!;
+    if (Math.abs(p.x - h.from) < 22) {
+      const to = platforms[next];
+      const inner = Math.min(14, (to.b.x - to.a.x) / 2);
+      const up = yAt(to, h.to) < p.y + RADIUS * this.size - 8;
+      this.landing = Math.min(to.b.x - inner, Math.max(to.a.x + inner, h.to));
+      return { x: this.landing, jump: up || Math.abs(h.to - h.from) > 90 };
+    }
+    return { x: h.from, jump: false };
+  }
+
   private think(dt: number): void {
     const bot = this.players.find((p) => p.token === BOT);
     if (!bot || bot.out || this.phase !== 'play') return;
     this.botThinks -= dt;
     if (this.botThinks > 0) return;
-    this.botThinks = 0.22 + this.random() * 0.15;
+    this.botThinks = 0.1 + this.random() * 0.06;
     const enemy = this.targets(bot)[0];
     if (!enemy) return;
     const crate = bot.weapon === 'blaster' ? this.crates.find((c) => c.on) : undefined;
     const goal = crate ?? enemy;
-    const dx = goal.x - bot.x;
-    const close = !crate && Math.abs(dx) < 280;
-    const x = close ? (this.random() < 0.5 ? -0.8 : 0.8) : Math.sign(dx) * 0.8;
-    const jump = goal.y < bot.y - 70 ? this.random() < 0.7 : this.random() < 0.15;
+    const step = this.route(bot, goal);
+    const dx = (step?.x ?? goal.x) - bot.x;
+    const close = !crate && !step && Math.abs(dx) < 280;
+    const x = close ? (this.random() < 0.5 ? -0.8 : 0.8) : Math.abs(dx) < 14 ? 0 : Math.sign(dx) * Math.min(0.85, 0.3 + Math.abs(dx) / 120);
+    const jump = step ? step.jump : goal.y < bot.y - 70 ? this.random() < 0.4 : this.random() < 0.12;
     const old = bot.input === IDLE ? { ...IDLE, jumps: 0, shots: 0 } : bot.input;
     const d = distance(bot, enemy);
-    const shoot = d < 1000 && this.random() < 0.4;
+    const shoot = d < 1000 && enemy.power?.id !== 'ghost' && this.sees(bot, enemy) && this.random() < 0.32;
     // Mit etwas Streuung, sonst wäre er unschlagbar.
-    const angle = Math.atan2(enemy.y - bot.y, Math.abs(enemy.x - bot.x)) + (this.random() - 0.5) * 0.4;
+    const angle = Math.atan2(enemy.y - bot.y, Math.abs(enemy.x - bot.x)) + (this.random() - 0.5) * 0.36;
     bot.input = old;
     this.input(BOT, {
-      x: shoot ? Math.sign(enemy.x - bot.x) * 0.5 : x, jump: true, jumps: old.jumps + Number(jump), trigger: false, shots: old.shots + Number(shoot),
+      x: shoot && !step ? Math.sign(enemy.x - bot.x) * 0.5 : x, jump: true, jumps: old.jumps + Number(jump), trigger: false, shots: old.shots + Number(shoot),
       dir: null, controller: 1, aim: Math.max(-1, Math.min(1, angle / (Math.PI / 2))),
     });
   }

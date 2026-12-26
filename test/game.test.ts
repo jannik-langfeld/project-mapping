@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { BOT, IDLE, MAX_PLAYERS, RADIUS, type Arena, type Player } from '../src/game/arena';
-import { aimDirection, Brawl, lookDirection, crossing, HEALTH, LIVES, type WeaponId } from '../src/game/brawl';
+import { aimDirection, Brawl, lookDirection, HEALTH, LIVES, type WeaponId } from '../src/game/brawl';
 import { Climb, STARS_TO_WIN } from '../src/game/climb';
-import { buildLevel, JUMP_HEIGHT, JUMP_REACH, topEdges, type Level } from '../src/game/level';
+import { buildLevel, crossing, JUMP_HEIGHT, JUMP_REACH, topEdges, type Level } from '../src/game/level';
 import { Tanks, TANK_LIVES, TURN_TIME, type Tank } from '../src/game/tanks';
-import { createSurface, type Role, type Surface } from '../src/model';
+import { createSurface, emptyMap, type Role, type RoomMap, type Surface } from '../src/model';
 import { leanOf, Lift } from '../src/net/pads';
 import { readPhone } from '../src/net/protocol';
 
-const box = (x: number, y: number, w: number, h: number, role: Role = 'platform'): Surface => ({
+const box = (x: number, y: number, w: number, h: number, role: Role = 'solid'): Surface => ({
   ...createSurface('quad', [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }], []),
   role,
 });
+/** Raum nur aus Flächen, mit selbst ergänzten Stufen. */
+const room = (surfaces: Surface[], change: Partial<RoomMap> = {}): RoomMap => ({ ...emptyMap(), surfaces, ...change });
 const press = <P extends Player>(g: Arena<P>, x: number, jump: boolean, jumps: number): void => g.input('a', { ...IDLE, x, jump, jumps, shots: 0 });
 const run = <P extends Player>(g: Arena<P>, seconds: number): void => { for (let i = 0; i < seconds * 60; i++) g.update(1 / 60); };
 
@@ -40,21 +42,21 @@ describe('Level aus Möbeln', () => {
 
   it('macht hohe und weit entfernte Regale erreichbar', () => {
     for (const size of [0.5, 1, 2]) {
-      const level = buildLevel([box(0.05, 0.15, 0.2, 0.05), box(0.7, 0.3, 0.2, 0.4), box(0.45, 0.6, 0.1, 0.05)], 16 / 9, size);
+      const level = buildLevel(room([box(0.05, 0.15, 0.2, 0.05), box(0.7, 0.3, 0.2, 0.4), box(0.45, 0.6, 0.1, 0.05)]), 16 / 9, size);
       expect(level.platforms.some((p) => p.helper)).toBe(true);
       expect(allReachable(level, size)).toBe(true);
     }
   });
 
   it('kommt mit einem leeren Raum zurecht', () => {
-    expect(buildLevel([], 16 / 9, 1).platforms).toHaveLength(1);
+    expect(buildLevel(room([]), 16 / 9, 1).platforms).toHaveLength(1);
   });
 });
 
 describe('Regalklettern', () => {
   it('springt wirklich so hoch, wie das Level annimmt', () => {
     for (const size of [0.5, 1, 2]) {
-      const g = new Climb(buildLevel([], 16 / 9, size), size);
+      const g = new Climb(buildLevel(room([]), 16 / 9, size), size);
       const p = g.join('a')!;
       run(g, 0.5);
       const floor = p.y;
@@ -68,7 +70,7 @@ describe('Regalklettern', () => {
   });
 
   it('landet auf einer Plattform und fällt am Rand herunter', () => {
-    const g = new Climb(buildLevel([box(0.4, 0.7, 0.2, 0.05)], 16 / 9, 1), 1);
+    const g = new Climb(buildLevel(room([box(0.4, 0.7, 0.2, 0.05)]), 16 / 9, 1), 1);
     const p = g.join('a')!;
     Object.assign(p, { x: 960, y: 500, vy: 0 });
     run(g, 1);
@@ -79,7 +81,7 @@ describe('Regalklettern', () => {
   });
 
   it('lässt höchstens vier mitspielen und gibt freie Plätze wieder her', () => {
-    const g = new Climb(buildLevel([], 1.78, 1), 1);
+    const g = new Climb(buildLevel(room([]), 1.78, 1), 1);
     for (let i = 0; i < MAX_PLAYERS; i++) expect(g.join(`p${i}`)).not.toBeNull();
     expect(g.join('zu viel')).toBeNull();
     g.leave('p1');
@@ -87,7 +89,7 @@ describe('Regalklettern', () => {
   });
 
   it('endet mit einem Sieg und kehrt in die Lobby zurück', () => {
-    const g = new Climb(buildLevel([box(0.1, 0.8, 0.8, 0.05)], 16 / 9, 1), 1);
+    const g = new Climb(buildLevel(room([box(0.1, 0.8, 0.8, 0.05)]), 16 / 9, 1), 1);
     const p = g.join('a')!;
     g.start();
     run(g, 3.1);
@@ -103,7 +105,7 @@ describe('Regalklettern', () => {
   });
 
   it('schickt durch Portale und hängt auch bei Lava am Boden nicht fest', () => {
-    const g = new Climb(buildLevel([box(0.1, 0.2, 0.1, 0.1, 'portal'), box(0.8, 0.2, 0.1, 0.1, 'portal'), box(0, 0.9, 0.6, 0.2, 'lava')], 16 / 9, 1), 1);
+    const g = new Climb(buildLevel(room([box(0.1, 0.2, 0.1, 0.1, 'portal'), box(0.8, 0.2, 0.1, 0.1, 'portal'), box(0, 0.9, 0.6, 0.2, 'lava')]), 16 / 9, 1), 1);
     const p = g.join('a')!;
     expect(p.x).toBeGreaterThan(0.6 * 1920);
     Object.assign(p, { x: 0.15 * 1920, y: 0.25 * 1080 });
@@ -118,7 +120,7 @@ describe('Regalklettern', () => {
 
 describe('Möbelkrieg', () => {
   const duel = (surfaces: Surface[] = []): { g: Brawl; shoot: (aim?: number) => void } => {
-    const g = new Brawl(buildLevel(surfaces, 16 / 9, 1), 1, () => 0.5);
+    const g = new Brawl(buildLevel(room(surfaces), 16 / 9, 1), 1, () => 0.5);
     g.join('a');
     g.join('b');
     g.start();
@@ -169,7 +171,7 @@ describe('Möbelkrieg', () => {
   });
 
   it('zieht am Enterhaken auf ein hohes Regal', () => {
-    const { g, shoot } = duel([box(0.2, 0.45, 0.3, 0.05)]);
+    const { g, shoot } = duel([box(0.2, 0.45, 0.3, 0.05, 'platform')]);
     Object.assign(g.players[0], { weapon: 'hook', ammo: 3 });
     g.players[1].x = 1800;
     shoot(-1);
@@ -232,12 +234,12 @@ describe('Möbelkrieg', () => {
   });
 
   it('stellt allein einen Computergegner, der auch schießt, und räumt ihn wieder weg', () => {
-    const g = new Brawl(buildLevel([box(0.3, 0.7, 0.3, 0.1)], 16 / 9, 1), 1);
+    const g = new Brawl(buildLevel(room([box(0.3, 0.7, 0.3, 0.1)]), 16 / 9, 1), 1);
     g.join('a');
     g.start();
     run(g, 20);
     expect(g.players.map((p) => p.token)).toEqual(['a', BOT]);
-    expect(g.events.some((e) => e.type === 'shot' && e.player.token === BOT)).toBe(true);
+    expect(g.events.some((e) => e.type === 'shot' && e.player?.token === BOT)).toBe(true);
     g.leave('a');
     expect(g.players).toHaveLength(0);
     expect(g.phase).toBe('lobby');
@@ -254,7 +256,7 @@ describe('Möbelkrieg', () => {
 
 describe('Panzerschlacht', () => {
   const battle = (n = 2, surfaces: Surface[] = []): Tanks => {
-    const g = new Tanks(buildLevel(surfaces, 16 / 9, 1), 1);
+    const g = new Tanks(buildLevel(room(surfaces), 16 / 9, 1), 1);
     for (const t of ['a', 'b', 'c', 'd'].slice(0, n)) g.join(t);
     g.start();
     run(g, 3.05);

@@ -1,3 +1,4 @@
+import type { PanelId } from './game/hud';
 import type { GameId, GameStatus } from './game/session';
 import type { RoomMap } from './model';
 
@@ -11,6 +12,8 @@ export interface Frame {
   pointer: { x: number; y: number } | null;
   /** Gesetzt im Spielemodus. */
   game: { id: GameId; size: number } | null;
+  /** Gesetzt, während die Anzeigen verschoben werden. */
+  panels: { active: PanelId | null } | null;
 }
 
 export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'start' } | { type: 'key'; key: string; down: boolean };

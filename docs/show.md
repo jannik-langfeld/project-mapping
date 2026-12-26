@@ -19,6 +19,7 @@ Eintrag in `EFFECTS` mit `id`, `name`, `colors` und `glsl`. Das `glsl` ist der R
 ## Wissenswert
 
 - `ellipse` und `quad` sind perspektivisch entzerrt. `polygon` nutzt nur seine Umrahmung, ein nach innen gewölbtes Viereck ebenso.
+- Hilfslinien (`role: 'step'`) leuchten nie, `glows` filtert sie heraus.
 - Höchstens 32 Punkte je Umriss (`MAX_POINTS`), sonst passt es nicht in den Shader.
 - Neue Felder an `Surface` brauchen in `parseMap` einen Ersatzwert, sonst gehen gespeicherte Räume kaputt.
 - Beide Fenster benutzen `clock()`, deshalb zeigen Vorschau und Wand dasselbe Bild.

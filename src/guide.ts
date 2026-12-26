@@ -3,6 +3,8 @@ import { shapeOf, VIRTUAL_HEIGHT, type Surface } from './model';
 
 export interface GuideOptions {
   active: boolean;
+  /** Mit ausgewählt, aber ohne Griffe. */
+  with?: boolean;
   corner: number | null;
   /** Pixel je CSS-Pixel. */
   ratio: number;
@@ -26,7 +28,7 @@ export function drawGuide(ctx: CanvasRenderingContext2D, s: Surface, o: GuideOpt
   if (shape) {
     path(shape.outline, { x: k, y: k });
     if (o.active) stroke('rgba(0,0,0,.7)', 4);
-    stroke(o.active ? '#fff' : 'rgba(255,255,255,.3)', o.active ? 1.5 : 1);
+    stroke(o.active ? '#fff' : o.with ? '#22e0ff' : 'rgba(255,255,255,.3)', o.active || o.with ? 1.5 : 1);
   }
   if (!o.active) return;
   if (s.kind === 'ellipse') {

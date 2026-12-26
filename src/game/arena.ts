@@ -1,6 +1,7 @@
 import { contains, type Vec2 } from '../geometry';
 import type { ControllerId, Phase } from '../net/protocol';
-import { yAt, type Level, type Platform } from './level';
+import { crossing, FIGURE_RADIUS, isClear, nearestOn, within, yAt, type Level, type Platform } from './level';
+import { Machines, type PowerId, type World } from './machines';
 
 export const PLAYER_STYLES = [
   { name: 'Gelb', color: '#ffd23c' },
@@ -11,7 +12,7 @@ export const PLAYER_STYLES = [
 /** Kennung des Computergegners. */
 export const BOT = 'bot';
 export const MAX_PLAYERS = PLAYER_STYLES.length;
-export const RADIUS = 26;
+export const RADIUS = FIGURE_RADIUS;
 
 const GRAVITY = 2300;
 export const JUMP_SPEED = 960;
@@ -41,6 +42,9 @@ export interface Player {
   out: boolean;
   input: Controls;
   rtt: number;
+  power: { id: PowerId; time: number } | null;
+  /** Zweiter Sprung in der Luft ist schon verbraucht. */
+  airJump: boolean;
 }
 
 export interface Controls {
@@ -60,7 +64,7 @@ export interface Controls {
 export const IDLE: Controls = { x: 0, jump: false, jumps: -1, aim: 0, dir: null, controller: 1, trigger: false, shots: -1 };
 
 export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn';
-export interface GameEvent<P extends Player = Player> { type: Effect; x: number; y: number; player: P }
+export interface GameEvent<P extends Player = Player> { type: Effect; x: number; y: number; player: P | null }
 
 /** Gemeinsame Grundlage der Spiele: Mitspieler, Laufen, Springen, Plattformen, Portale und Rundenablauf. */
 export abstract class Arena<P extends Player = Player> {
@@ -72,6 +76,9 @@ export abstract class Arena<P extends Player = Player> {
 
   /** Allein spielt man in diesem Spiel gegen den Computer. */
   protected withBot = false;
+  /** Elemente aus dem Level spielen mit. */
+  protected withMachines = true;
+  machines: Machines<P> | null = null;
 
   constructor(public level: Level, public size: number, protected random: () => number = Math.random) {}
 
@@ -85,6 +92,12 @@ export abstract class Arena<P extends Player = Player> {
   protected reset(): void {}
   protected abstract tick(dt: number): void;
   protected abstract burn(p: P): void;
+  /** Ein Element trifft eine Figur. */
+  protected abstract harm(p: P, damage: number, vx: number, vy: number): void;
+  /** Meldet, ob es etwas aufzufüllen gab. */
+  protected heal(_p: P, _amount: number): boolean { return false; }
+  protected giveWeapon(_p: P): boolean { return false; }
+  protected giveShield(p: P, seconds: number): void { p.safe = Math.max(p.safe, seconds); }
   protected fire(_p: P): void {}
   protected pressed(p: P): void {
     p.wanted = 0;
@@ -104,6 +117,7 @@ export abstract class Arena<P extends Player = Player> {
   setLevel(level: Level, size: number): void {
     this.level = level;
     this.size = size;
+    this.machines = null;
     this.players.forEach((p) => { p.ground = null; });
     this.relocate();
   }
@@ -115,7 +129,7 @@ export abstract class Arena<P extends Player = Player> {
     if (style < 0) return null;
     const player = this.create({
       token, style, x: 0, y: 0, vx: 0, vy: 0, dir: 1, ground: null, air: 1, wanted: 1, stunned: 0, portalWait: 0, safe: 0,
-      loose: 0, out: false, score: 0, input: IDLE, rtt: 0,
+      loose: 0, out: false, score: 0, input: IDLE, rtt: 0, power: null, airJump: false,
     });
     this.players.push(player);
     this.spawn(player);
@@ -143,12 +157,14 @@ export abstract class Arena<P extends Player = Player> {
     this.timer = 3;
     this.winner = null;
     this.prepare();
-    this.players.forEach((p) => { p.score = 0; this.spawn(p); });
+    this.machines = null;
+    this.players.forEach((p) => { p.score = 0; p.power = null; this.spawn(p); });
   }
 
   toLobby(): void {
     this.phase = 'lobby';
     this.players = this.players.filter((p) => p.token !== BOT);
+    this.machines = null;
     this.reset();
   }
 
@@ -160,14 +176,25 @@ export abstract class Arena<P extends Player = Player> {
   }
 
   protected spawn(p: P): void {
-    p.y = this.level.height - 14 - RADIUS * this.size;
-    // Startplatz ohne Lava suchen, sonst käme man nie los.
-    const places = Array.from({ length: 20 }, (_, i) => (this.level.width * (((p.style + 1) * 4 + i) % 20 + 0.5)) / 20);
-    p.x = places.find((x) => !this.burns(x, p.y)) ?? places[0];
+    const { level, size } = this;
+    const r = RADIUS * size;
+    const free = (v: { x: number; y: number }): boolean => isClear(level.solids, v.x, v.y, r * 0.65) && !this.burns(v.x, v.y);
+    const starts = level.elements.filter((e) => e.type === 'start').map((e) => ({ x: e.x, y: e.y - r })).filter(free);
+    // Startplatz ohne Lava und Möbel suchen, sonst käme man nie los.
+    const floors = level.platforms.filter((f) => f.floor && !f.small);
+    const places = (floors.length ? floors : level.platforms)
+      .flatMap((f) => Array.from({ length: 20 }, (_, i) => {
+        const x = f.a.x + ((f.b.x - f.a.x) * (((p.style + 1) * 4 + i) % 20 + 0.5)) / 20;
+        return { x, y: yAt(f, x) - r };
+      }));
+    const at = starts.length ? starts[p.style % starts.length] : places.find(free) ?? places[0];
+    p.x = at.x;
+    p.y = at.y;
     p.safe = 1;
     p.vx = 0;
     p.vy = 0;
     p.ground = null;
+    p.power = null;
   }
 
   protected burns(x: number, y: number): boolean {
@@ -189,8 +216,86 @@ export abstract class Arena<P extends Player = Player> {
     } else if (this.phase === 'won' && this.timer === 0) {
       this.toLobby();
     }
-    for (const p of this.players) if (!p.out) this.movePlayer(p, dt);
+    if (this.withMachines) {
+      this.machines ??= new Machines(this.world());
+      this.machines.update(dt, this.phase !== 'countdown' && this.phase !== 'won');
+    }
+    const slower = this.players.filter((p) => !p.out && p.power?.id === 'slow');
+    for (const p of this.players) {
+      if (p.power && (p.power.time -= dt) <= 0) p.power = null;
+      if (!p.out) this.movePlayer(p, slower.some((q) => q !== p) ? dt * 0.5 : dt);
+    }
     this.tick(dt);
+  }
+
+  private world(): World<P> {
+    return {
+      level: this.level, size: this.size, players: () => this.players, random: this.random,
+      harm: (p, damage, vx, vy) => this.harm(p, damage, vx * Math.sqrt(this.size), vy * Math.sqrt(this.size)),
+      heal: (p, amount) => this.heal(p, amount),
+      arm: (p) => this.giveWeapon(p),
+      shield: (p, seconds) => this.giveShield(p, seconds),
+      blast: (x, y, radius, damage) => this.blast(x, y, radius, damage, null),
+      spark: (type, x, y, player) => this.events.push({ type, x, y, player: player ?? null }),
+    };
+  }
+
+  /** Ob zwischen zwei Punkten nichts Festes steht. */
+  protected sees(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+    return this.level.edges.every((e) => crossing(a, b, e) === null);
+  }
+
+  /** Explosion: trifft Figuren und Elemente im Umkreis, aber nicht durch Möbel hindurch. */
+  protected blast(x: number, y: number, radius: number, damage: number, owner: P | null): void {
+    const reach = radius * Math.sqrt(this.size);
+    this.events.push({ type: 'boom', x, y, player: owner });
+    for (const p of this.players) {
+      if (p.out) continue;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d > reach + RADIUS * this.size || !this.sees({ x, y }, p)) continue;
+      const force = 1 - 0.6 * Math.min(1, d / reach);
+      const n = Math.max(1, d);
+      this.harm(p, damage * force * (p === owner ? 0.5 : 1), ((p.x - x) / n) * 850 * force, ((p.y - y) / n) * 600 * force - 420 * force);
+    }
+    this.machines?.hit(x, y, reach * 0.8, damage);
+  }
+
+  /** Schiebt eine Figur aus festen Möbeln heraus. Oberkanten übernimmt die Standprüfung. */
+  private collide(p: P, stood: boolean): void {
+    const r = RADIUS * this.size * 0.9;
+    const push = (nx: number, ny: number, by: number): void => {
+      p.x += nx * by;
+      p.y += ny * by;
+      const v = p.vx * nx + p.vy * ny;
+      if (v < 0) {
+        p.vx -= v * nx;
+        p.vy -= v * ny;
+      }
+    };
+    for (const s of this.level.solids) {
+      const { box } = s;
+      if (!s.field && (p.x < box.x - r || p.x > box.x + box.w + r || p.y < box.y - r || p.y > box.y + box.h + r)) continue;
+      if (within(s, p)) {
+        let best = { d: Infinity, x: 0, y: 0, n: { x: 0, y: -1 } };
+        for (const e of s.edges) {
+          const q = nearestOn(e.a, e.b, p);
+          const d = Math.hypot(q.x - p.x, q.y - p.y);
+          if (d < best.d) best = { d, x: q.x, y: q.y, n: e.n };
+        }
+        push(best.n.x, best.n.y, best.d + r / 0.9);
+        continue;
+      }
+      for (const e of s.edges) {
+        if (e.top) continue;
+        const q = nearestOn(e.a, e.b, p);
+        const d = Math.hypot(p.x - q.x, p.y - q.y);
+        if (d >= r || d < 1e-6) continue;
+        const ny = (p.y - q.y) / d;
+        // Beim Laufen über eine Kante hinweg soll die Ecke nicht bremsen.
+        if (stood && ny < -0.5) continue;
+        push((p.x - q.x) / d, ny, r - d);
+      }
+    }
   }
 
   protected emit(type: Effect, player: P, x = player.x, y = player.y): void {
@@ -211,12 +316,15 @@ export abstract class Arena<P extends Player = Player> {
     const free = !this.carried(p, dt);
 
     const go = frozen ? 0 : this.steering(p);
-    const wish = go * RUN_SPEED * size;
+    const wish = go * RUN_SPEED * size * (p.power?.id === 'speed' ? 1.5 : 1);
     const grip = p.loose > 0 ? 1.5 : p.ground ? 14 : 7;
     if (free) p.vx += (wish - p.vx) * Math.min(1, grip * dt);
     if (Math.abs(go) > 0.1) p.dir = go > 0 ? 1 : -1;
 
-    if (!frozen && p.wanted < 0.12 && p.air < 0.09) {
+    if (p.air < 0.09) p.airJump = false;
+    const second = p.power?.id === 'double' && !p.airJump && p.air >= 0.09;
+    if (!frozen && p.wanted < 0.12 && (p.air < 0.09 || second)) {
+      p.airJump = second;
       p.vy = -JUMP_SPEED * Math.sqrt(size);
       p.ground = null;
       p.air = 1;
@@ -227,20 +335,24 @@ export abstract class Arena<P extends Player = Player> {
     const cut = p.vy < 0 && !p.input.jump && p.loose === 0 ? 2.2 : 1;
     const before = p.y + r;
     const oldX = p.x;
+    if (free && !frozen && p.power?.id === 'jet' && p.input.jump && p.air > 0.2) p.vy = Math.max(-520 * Math.sqrt(size), p.vy - GRAVITY * 1.9 * dt);
     if (free) p.vy = Math.min(1500, p.vy + GRAVITY * cut * dt);
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    if (p.x < r || p.x > level.width - r) {
-      p.x = Math.min(level.width - r, Math.max(r, p.x));
-      p.vx = 0;
+    // Ein einzelner Schritt darf nie durch ein dünnes Brett reichen.
+    const far = Math.hypot(p.x - oldX, p.y + r - before);
+    if (far > r * 0.8) {
+      p.x = oldX + ((p.x - oldX) * r * 0.8) / far;
+      p.y = before - r + ((p.y + r - before) * r * 0.8) / far;
     }
+    this.collide(p, p.ground !== null);
 
     // Plattformen halten nur von oben; von unten springt man hindurch.
     const wasOn = p.ground;
     p.ground = null;
     if (p.vy >= 0) {
       let best = Infinity;
-      for (const f of level.platforms) {
+      for (const f of [...level.platforms, ...(this.machines?.boards ?? [])]) {
         if (p.x < f.a.x - r * 0.4 || p.x > f.b.x + r * 0.4) continue;
         const clampX = (x: number): number => Math.min(f.b.x, Math.max(f.a.x, x));
         const now = yAt(f, clampX(p.x));
@@ -257,7 +369,7 @@ export abstract class Arena<P extends Player = Player> {
         p.air = 0;
       }
     }
-    if (p.y > level.height + 200) this.spawn(p);
+    if (p.y > level.height + 200 || !Number.isFinite(p.x + p.y)) this.spawn(p);
 
     const at = { x: p.x, y: p.y };
     const portal = level.portals.length > 1 && p.portalWait === 0 ? level.portals.findIndex((z) => contains(z.outline, at)) : -1;

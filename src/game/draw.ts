@@ -2,6 +2,7 @@ import { PLAYER_STYLES, RADIUS, type Player } from './arena';
 import { GRENADE_SPEED, HEALTH, lookDirection, WEAPONS, type Brawl, type Fighter } from './brawl';
 import { STARS_TO_WIN, type Climb } from './climb';
 import type { Level, Zone } from './level';
+import { text } from './text';
 import { SHELLS, type Tank, type Tanks } from './tanks';
 
 type Ctx = CanvasRenderingContext2D;
@@ -13,9 +14,25 @@ const trace = (ctx: Ctx, z: Zone): void => {
 };
 
 /** Zeichnet das Level in virtuellen Pixeln; der Aufrufer stellt die Skalierung ein. */
-export function drawLevel(ctx: Ctx, level: Level, size: number, t: number): void {
+export function drawLevel(ctx: Ctx, level: Level, size: number, t: number, marks = false): void {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.beginPath();
+  level.field.forEach((p) => ctx.lineTo(p.x, p.y));
+  ctx.closePath();
+  ctx.strokeStyle = 'rgba(255,255,255,.28)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  // Feste Möbel bekommen rundum eine Kante, damit man sieht, dass dort nichts durchkommt.
+  for (const s of level.solids) {
+    if (s.field) continue;
+    trace(ctx, { outline: s.outline, center: s.outline[0] });
+    ctx.fillStyle = 'rgba(10,14,24,.45)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
   for (const z of level.lava) {
     trace(ctx, z);
     ctx.fillStyle = `rgba(255,50,0,${0.38 + 0.12 * Math.sin(t * 4)})`;
@@ -63,6 +80,30 @@ export function drawLevel(ctx: Ctx, level: Level, size: number, t: number): void
     }
     ctx.stroke();
   }
+  if (marks) drawLost(ctx, level, size, t);
+}
+
+/** Lässt alles rot pulsieren, was keine Figur erreicht. */
+function drawLost(ctx: Ctx, level: Level, size: number, t: number): void {
+  const beat = 0.5 + 0.5 * Math.sin(t * 5);
+  ctx.save();
+  ctx.globalAlpha = 0.35 + 0.65 * beat;
+  ctx.strokeStyle = '#ff2b2b';
+  ctx.lineWidth = 9 + 7 * beat;
+  for (const p of level.lost.platforms) {
+    ctx.beginPath();
+    ctx.moveTo(p.a.x, p.a.y);
+    ctx.lineTo(p.b.x, p.b.y);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 6;
+  for (const e of level.elements) {
+    if (!level.lost.elements.has(e.id)) continue;
+    ctx.beginPath();
+    ctx.arc(e.x + e.n.x * 28 * size, e.y + e.n.y * 28 * size, (44 + 8 * beat) * size, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export function drawStar(ctx: Ctx, x: number, y: number, r: number, t: number): void {
@@ -162,27 +203,15 @@ export function drawParticles(ctx: Ctx, list: Particle[]): void {
   ctx.globalAlpha = 1;
 }
 
-export function text(ctx: Ctx, words: string, x: number, y: number, px: number, color = '#fff', align: CanvasTextAlign = 'center'): void {
-  ctx.font = `800 ${px}px 'Segoe UI', system-ui, sans-serif`;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(0,0,0,.8)';
-  ctx.lineWidth = px * 0.16;
-  ctx.strokeText(words, x, y);
-  ctx.fillStyle = color;
-  ctx.fillText(words, x, y);
-}
-
 export function drawScores(ctx: Ctx, game: Climb): void {
   const gap = 250;
-  const x0 = game.level.width / 2 - ((game.players.length - 1) * gap) / 2;
+  const x0 = -((game.players.length - 1) * gap) / 2;
   game.players.forEach((p, i) => {
     const { color } = PLAYER_STYLES[p.style];
     const x = x0 + i * gap;
     for (let k = 0; k < STARS_TO_WIN; k++) {
       ctx.beginPath();
-      ctx.arc(x + (k - (STARS_TO_WIN - 1) / 2) * 40, 40, 13, 0, Math.PI * 2);
+      ctx.arc(x + (k - (STARS_TO_WIN - 1) / 2) * 40, 0, 13, 0, Math.PI * 2);
       ctx.fillStyle = k < p.score ? color : 'rgba(0,0,0,.6)';
       ctx.fill();
       ctx.strokeStyle = color;
@@ -262,9 +291,11 @@ export function drawFighters(ctx: Ctx, game: Brawl, t: number): void {
       ctx.lineWidth = 5;
       ctx.stroke();
     }
-    ctx.globalAlpha = p.shield > 0 && Math.sin(t * 25) > 0 ? 0.35 : 1;
+    const ghost = p.power?.id === 'ghost';
+    ctx.globalAlpha = ghost ? 0.12 : p.shield > 0 && Math.sin(t * 25) > 0 ? 0.35 : 1;
     drawPlayer(ctx, p, size, t);
     ctx.globalAlpha = 1;
+    if (ghost) continue;
     drawWeapon(ctx, p, size);
     const w = r * 2.2;
     const y = p.y - r * 1.75;
@@ -352,10 +383,10 @@ export function drawBattle(ctx: Ctx, game: Brawl, t: number): void {
 
 export function drawLives(ctx: Ctx, game: Brawl | Tanks, max: number): void {
   const gap = max * 52 + 74;
-  const x0 = game.level.width / 2 - ((game.players.length - 1) * gap) / 2;
+  const x0 = -((game.players.length - 1) * gap) / 2;
   game.players.forEach((p, i) => {
     for (let k = 0; k < max; k++) {
-      drawHeart(ctx, x0 + i * gap + (k - (max - 1) / 2) * 52, 44, 17, PLAYER_STYLES[p.style].color, k < p.lives);
+      drawHeart(ctx, x0 + i * gap + (k - (max - 1) / 2) * 52, 0, 17, PLAYER_STYLES[p.style].color, k < p.lives);
     }
   });
 }
@@ -485,11 +516,15 @@ export function drawTanks(ctx: Ctx, game: Tanks, t: number): void {
     ctx.lineWidth = 5;
     ctx.stroke();
   }
+}
+
+/** Wer dran ist, Restzeit und Wind, um den Ursprung herum. */
+export function drawTurn(ctx: Ctx, game: Tanks): void {
+  const { active } = game;
   if (game.phase !== 'play' || !active) return;
-  const cx = level.width / 2;
   const { name, color } = PLAYER_STYLES[active.style];
-  text(ctx, `${name} ist dran  ${Math.max(0, Math.ceil(game.turnTime))}`, cx, 108, 40, color);
-  if (!game.wind) return text(ctx, 'kein Wind', cx, 156, 28, '#a9d8ff');
+  text(ctx, `${name} ist dran  ${Math.max(0, Math.ceil(game.turnTime))}`, 0, -24, 40, color);
+  if (!game.wind) return text(ctx, 'kein Wind', 0, 24, 28, '#a9d8ff');
   const strength = Math.abs(game.wind) / 36;
-  text(ctx, `Wind ${game.wind > 0 ? '→' : '←'} ${strength}`, cx, 156, 30, '#a9d8ff');
+  text(ctx, `Wind ${game.wind > 0 ? '→' : '←'} ${strength}`, 0, 24, 30, '#a9d8ff');
 }

@@ -32,8 +32,24 @@ export class Climb extends Arena {
     p.stunned = 0.8;
   }
 
+  protected harm(p: Player, _damage: number, vx: number, vy: number): void {
+    if (p.safe > 0) return;
+    this.emit('hit', p);
+    Object.assign(p, { vx, vy: vy - 120, loose: 0.4, ground: null, stunned: 0.45, safe: 1.1 });
+  }
+
+  /** Der nächste Stern liegt nie direkt neben jemandem, sonst gäbe es ihn geschenkt. */
   private placeStar(): void {
-    const options = this.level.platforms.filter((p) => p !== this.starOn && !p.floor);
+    for (let i = 0; i < 8; i++) {
+      this.pickStar();
+      const { star } = this;
+      if (this.players.every((p) => Math.hypot(p.x - star!.x, p.y - star!.y) > 160 * this.size)) return;
+    }
+  }
+
+  private pickStar(): void {
+    const { platforms, lost, box } = this.level;
+    const options = platforms.filter((p) => p !== this.starOn && !p.floor && !p.small && !lost.platforms.includes(p));
     // Echte Möbel zählen mehr als ergänzte Stufen, und oben mehr als unten.
     const weights = options.map((p) => (p.helper ? 0.4 : 2) * (1.2 - Math.min(p.a.y, p.b.y) / this.level.height));
     let r = this.random() * weights.reduce((a, b) => a + b, 0);
@@ -41,8 +57,8 @@ export class Climb extends Arena {
     while (at < options.length - 1 && (r -= weights[at]) > 0) at++;
     this.starOn = options[at] ?? this.level.platforms[0];
     const { a, b } = this.starOn;
-    const x = Math.min(this.level.width - 40, Math.max(40, a.x + (b.x - a.x) * (0.15 + 0.7 * this.random())));
-    this.star = { x, y: Math.max(40, yAt(this.starOn, x) - 62 * this.size) };
+    const x = Math.min(box.x + box.w - 40, Math.max(box.x + 40, a.x + (b.x - a.x) * (0.15 + 0.7 * this.random())));
+    this.star = { x, y: Math.max(box.y + 30, yAt(this.starOn, x) - 62 * this.size) };
   }
 
   protected tick(): void {

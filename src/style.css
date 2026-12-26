@@ -14,7 +14,7 @@ html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); }
 .editor {
   display: grid;
-  grid-template: auto minmax(0, 1fr) / 230px minmax(0, 1fr) 280px;
+  grid-template: auto minmax(0, 1fr) / 230px minmax(0, 1fr) 316px;
   overflow: hidden;
 }
 header {
@@ -96,7 +96,18 @@ main { min-width: 0; display: flex; flex-direction: column; align-items: center;
 .modes button:first-child { border-radius: 7px 0 0 7px; }
 .modes button:last-child { border-radius: 0 7px 7px 0; }
 .playing .show-panel, .editor:not(.playing) .game-panel { display: none; }
+.editor:not(.playing) .only-game, .no-elements .elements { display: none; }
 .game-panel p { margin: 0; }
+.row.wide { grid-template-columns: 1.6fr 1fr; }
+.controls label.check { display: flex; align-items: center; gap: 6px; }
+.panel-row { display: grid; grid-template-columns: 1fr 96px; align-items: center; gap: 8px; }
+.lost { color: #ff6b6b; }
+.grouping { margin-top: 8px; }
+.palette h3 { font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
+.palette h3:first-child { margin-top: 0; }
+.items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.items button { padding: 2px 2px 6px; font-size: 12px; line-height: 1.2; touch-action: none; cursor: grab; display: grid; justify-items: center; align-content: start; }
+.items canvas { width: 64px; height: 52px; pointer-events: none; }
 .game-panel select { width: 100%; }
 .game-panel .controls { border-top: 1px solid var(--line); padding-top: 12px; }
 .qr { width: 100%; border-radius: 8px; }

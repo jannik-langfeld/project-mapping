@@ -35,7 +35,16 @@ Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
 
 In Möbelkrieg und Panzerschlacht wechselt der Knopf **Steuerung** am Handy zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
 
-Oberkanten von Flächen sind Plattformen, Kreise sind Portale. Rechts lässt sich das je Fläche ändern. Blaue Stufen ergänzt das Spiel selbst, damit alles erreichbar ist.
+### Level bauen
+
+1. **Spielfeld eingrenzen:** Kanten und Ecken ziehen. Die Unterkante ist der Boden, kleine Punkte fügen Ecken hinzu, so geht auch ein schräger oder abgestufter Boden.
+2. **Möbel einzeichnen:** Geschlossene Flächen sind fest, nichts springt oder schießt hindurch. Eine **Linie** kann Decke, Wand oder Boden sein. Mehrere Formen für ein Möbel mit Strg und Klick auswählen und **gruppieren**. Ein Doppelklick auf eine Linie macht einen Knick.
+3. **Level erstellen** klicken. Noch einmal klicken würfelt neu.
+4. **Elemente** von rechts auf die Flächen ziehen, verschieben, umdrehen oder löschen.
+5. **Hilfslinien** setzen, wo Figuren stehen sollen. Was nicht erreichbar ist, pulsiert rot.
+6. **Anzeigen** wie Leben und QR-Code an einen freien Platz ziehen.
+
+Kreise sind Portale und brauchen ein zweites. Rechts lässt sich die Bedeutung jeder Fläche ändern. In der Panzerschlacht zählen nur die Flächen, keine Elemente.
 
 Das Handy verbindet sich direkt mit dem Beamerfenster. Nur für den ersten Kontakt vermittelt der öffentliche Dienst von [PeerJS](https://peerjs.com).
 

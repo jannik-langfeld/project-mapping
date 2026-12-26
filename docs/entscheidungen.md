@@ -16,6 +16,10 @@
 | Kein Aufziehen zum Schießen im Möbelkrieg | ausdrücklich nicht gewünscht |
 | Drei umschaltbare Controller | Controller 1 fühlt sich nach dem Ausprobieren am besten an und ist Standard, 2 und 3 bleiben zur Wahl |
 | Kippen läuft in Controller 3 | ausdrücklich gewünscht, damit beide Daumen frei sind |
+| Geschlossene Flächen sind fest | ausdrücklich gewünscht, es sind echte Regale |
+| Spielfeld eingrenzen ist Schritt 1 | der Boden des Beamerbilds muss nicht der Boden des Levels sein |
+| Unerreichbares pulsiert rot, Hilfslinien frei setzbar | ausdrücklich gewünscht |
+| Anzeigen frei platzierbar | ausdrücklich gewünscht, auch außerhalb des Spielfelds |
 
 ## Offen
 
@@ -23,7 +27,8 @@
 
 ## Plan
 
-1. Fertig: Show mit 12 Animationen, Handy als Controller, Regalklettern, Möbelkrieg, Panzerschlacht.
-2. Große Show: rund 30 Animationen, eigene Bilder und Videos, Musik, gespeicherte Karte nach dem Umstellen wieder anpassen.
-3. Baukasten für eigene Spiele ohne Code.
-4. Raum mit dem Handy scannen.
+1. Fertig: Show mit 12 Animationen, Handy als Controller, drei Spiele, Level-Editor mit 26 Elementen und 6 Fähigkeiten.
+2. Level mit dem Handy bearbeiten, ohne zum Laptop zu laufen. Weitere Elemente: Leiter, Seilrutsche, Schalter mit Türen, sprengbare Wände, Eis, Endgegner.
+3. Große Show: rund 30 Animationen, eigene Bilder und Videos, Musik, gespeicherte Karte nach dem Umstellen wieder anpassen.
+4. Baukasten für eigene Spiele ohne Code.
+5. Raum mit dem Handy scannen.

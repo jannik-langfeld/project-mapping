@@ -2,29 +2,41 @@ import { el } from './dom';
 import { EFFECTS, MOODS, type Mood } from './effects';
 import { contains, distance, type Vec2 } from './geometry';
 import { drawLevel } from './game/draw';
-import { buildLevel, type Level } from './game/level';
+import { ELEMENT_GROUPS, ELEMENT_TYPES, ELEMENTS, type ElementType, type LevelElement, type Placed } from './game/catalog';
+import { drawMachine } from './game/gear';
+import { buildLevel, levelKey, nearestOn, snap, type Level } from './game/level';
+import { canTurn, Machines, type Machine } from './game/machines';
 import { GAME_KEYS, type GameId, type GameStatus } from './game/session';
+import { defaultPanels, drawPanelFrames, MAX_SCALE, MIN_SCALE, PANELS, type PanelId } from './game/hud';
+import { DENSITIES, stepsFor, suggestLevel, type Density } from './game/suggest';
 import { drawGuide } from './guide';
 import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
 import {
-  createSurface, emptyMap, lookFor, MAX_POINTS, newId, parseMap, ROLES, shapeOf, VIRTUAL_HEIGHT,
+  createSurface, emptyMap, fullField, glows, lookFor, MAX_ELEMENTS, MAX_FIELD, MAX_LINE, MAX_POINTS, newId, parseMap, rolesFor, shapeOf, VIRTUAL_HEIGHT,
   type Look, type Role, type Surface, type SurfaceKind,
 } from './model';
 import { drawQr } from './net/qr';
 import { clock, Renderer } from './renderer';
 import { Store } from './store';
 
-type Tool = 'select' | SurfaceKind;
+type Tool = 'select' | SurfaceKind | 'step' | 'field' | 'panels';
 type Drag =
   | { kind: 'corner'; index: number; start: Vec2; origin: Vec2[]; moved: boolean }
-  | { kind: 'move'; start: Vec2; origin: Vec2[]; moved: boolean }
+  | { kind: 'move'; start: Vec2; origin: Map<string, Vec2[]>; moved: boolean }
+  | { kind: 'element'; id: string; start: Vec2; moved: boolean }
+  | { kind: 'field'; corners: number[]; start: Vec2; origin: Vec2[]; moved: boolean }
+  | { kind: 'panel'; id: PanelId; start: Vec2; origin: Vec2; moved: boolean }
   | { kind: 'draw'; start: Vec2; end: Vec2 };
 
-const TOOLS: { id: Tool; label: string; icon: string; tip: string }[] = [
-  { id: 'select', label: 'Auswählen', icon: '⬚', tip: 'Fläche anklicken, Ecken oder die ganze Fläche ziehen. Umschalt halten für feine Bewegung.' },
+const TOOLS: { id: Tool; label: string; icon: string; tip: string; game?: boolean }[] = [
+  { id: 'select', label: 'Auswählen', icon: '⬚', tip: 'Fläche anklicken, Ecken oder die ganze Fläche ziehen. Umschalt halten für feine Bewegung, Strg und Klick wählt mehrere.' },
   { id: 'quad', label: 'Viereck', icon: '▱', tip: 'Viereck aufziehen. Danach schiebst du die vier Ecken einzeln an die richtige Stelle.' },
   { id: 'ellipse', label: 'Kreis', icon: '◯', tip: 'Kreis aufziehen, zum Beispiel für Uhren, Lampen oder Teller.' },
   { id: 'polygon', label: 'Freie Form', icon: '✎', tip: 'Punkt für Punkt klicken. Klick auf den ersten Punkt oder Enter schließt die Form, Esc bricht ab.' },
+  { id: 'line', label: 'Linie', icon: '╱', tip: 'Linie ziehen, zum Beispiel für ein Regalbrett oder eine Decke. Im Spiel wählst du rechts, was sie bedeutet.' },
+  { id: 'step', label: 'Hilfslinie', icon: '┅', game: true, tip: 'Linie ziehen, auf der Figuren stehen können. Von unten springt man hindurch. In der Show ist sie unsichtbar.' },
+  { id: 'field', label: 'Spielfeld', icon: '⛶', game: true, tip: 'Zieh die Kanten oder Ecken des Spielfelds. Die Unterkante ist der Boden. Kleine Punkte fügen eine neue Ecke hinzu, Entf entfernt eine.' },
+  { id: 'panels', label: 'Anzeigen', icon: '♥', game: true, tip: 'Zieh Leben, Countdown und QR-Code an einen freien Platz, auch außerhalb des Spielfelds. Mausrad ändert die Größe.' },
 ];
 
 const GAMES: { id: GameId; name: string; text: string; keys: string }[] = [
@@ -39,6 +51,11 @@ export function startEditor(): void {
   const store = new Store();
   let selected: string | null = store.map.surfaces[0]?.id ?? null;
   let corner: number | null = null;
+  /** Mit Strg dazugewählte Flächen. */
+  let also = new Set<string>();
+  let elementId: string | null = null;
+  let panelId: PanelId | null = null;
+  let density: Density = 'normal';
   let tool: Tool = 'select';
   let draft: Vec2[] = [];
   let drag: Drag | null = null;
@@ -60,6 +77,16 @@ export function startEditor(): void {
 
   const surfaces = (): Surface[] => store.map.surfaces;
   const active = (): Surface | undefined => surfaces().find((s) => s.id === selected);
+  const elements = (): LevelElement[] => store.map.elements;
+  const activeElement = (): LevelElement | undefined => elements().find((e) => e.id === elementId);
+  /** In der Show gibt es keine Hilfslinien. */
+  const shown = (): Surface[] => (mode === 'game' ? surfaces() : surfaces().filter(glows));
+  const family = (s: Surface): Surface[] => (s.group ? surfaces().filter((o) => o.group === s.group) : [s]);
+  /** Alles Gewählte, Gruppen immer ganz. */
+  const chosen = (): Surface[] => {
+    const ids = new Set(surfaces().filter((s) => s.id === selected || also.has(s.id)).flatMap((s) => family(s).map((f) => f.id)));
+    return surfaces().filter((s) => ids.has(s.id));
+  };
 
   // ---------- Aufbau ----------
   const rooms = el('select', { title: 'Raum wechseln' });
@@ -94,10 +121,12 @@ export function startEditor(): void {
   const toolbar = el('div', { className: 'tools' });
   const toolButtons = TOOLS.map((t) => {
     const b = el('button', { title: t.tip, onclick: () => setTool(t.id) }, el('span', { className: 'icon', textContent: t.icon }), t.label);
+    if (t.game) b.classList.add('only-game');
     toolbar.append(b);
     return b;
   });
   const list = el('ul', { className: 'surfaces' });
+  const grouping = el('div', { className: 'row grouping' });
   const moods = el('div', { className: 'moods' });
   MOODS.forEach((m) => moods.append(button(m.name, `Alle Flächen im Stil „${m.name}“ einrichten`, () => applyMood(m))));
   moods.append(button('Überrasch mich', 'Bunt gemischt', surprise));
@@ -116,7 +145,7 @@ export function startEditor(): void {
   const effects = el('div', { className: 'effects' });
   const controls = el('div', { className: 'controls' });
   const qr = el('canvas', { width: 480, height: 480, className: 'qr' });
-  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => button(g.name, g.text, () => { gameId = g.id; shownGame = ''; refreshGame(); })));
+  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => button(g.name, g.text, () => { gameId = g.id; shownGame = ''; level = null; refreshGame(); refreshPanels(); })));
   const gameText = el('p', { className: 'none' });
   const gameHint = el('p', { className: 'none' });
   const players = el('ul', { className: 'players' });
@@ -125,17 +154,53 @@ export function startEditor(): void {
   figureSize.value = '1';
   figureSize.oninput = () => { figure = Number(figureSize.value); };
   const roles = el('div', { className: 'controls' });
+  const densitySelect = el('select', { ariaLabel: 'Wie viel im Level los ist' }, ...DENSITIES.map((d) => el('option', { value: d.id, textContent: d.name })));
+  densitySelect.value = density;
+  densitySelect.onchange = () => { density = densitySelect.value as Density; };
+  const autoSteps = el('input', { type: 'checkbox' });
+  autoSteps.onchange = () => { store.map.autoSteps = autoSteps.checked; changed(); };
+  const lostText = el('p', { className: 'lost', hidden: true });
+  const addSteps = button('Stufen ergänzen', 'Legt Hilfslinien an, bis alles erreichbar ist', () => {
+    surfaces().push(...stepsFor(store.map, aspect, figure));
+    changed();
+    refresh();
+  });
+  const palette = el('div', { className: 'palette' });
+  const panelRows = el('div', { className: 'controls' });
   const gamePanel = el(
     'div', { className: 'game-panel controls' },
     gameChoice, gameText,
-    qr, gameHint, players, startRound,
-    el('label', { title: 'Kleiner für enge Regale, größer für eine leere Wand' }, 'Größe der Figuren', figureSize),
+    el('div', { className: 'controls' },
+      el('h2', { textContent: '1. Spielfeld eingrenzen' }),
+      el('div', { className: 'row' },
+        button('Grenzen ziehen', 'Kanten und Ecken des Spielfelds verschieben, unten liegt der Boden', () => setTool('field')),
+        button('Ganzes Bild', 'Spielfeld wieder so groß wie das Beamerbild machen', () => { store.map.field = fullField(); changed(); })),
+    ),
+    el('div', { className: 'controls' },
+      el('h2', { textContent: '2. Level erstellen' }),
+      el('div', { className: 'row wide' }, el('button', { className: 'primary make', textContent: 'Level erstellen', title: 'Verteilt passende Elemente und Stufen auf deine Flächen. Noch einmal klicken würfelt neu.', onclick: makeLevel }), densitySelect),
+      el('label', { className: 'check', title: 'Fügt fehlende Stufen im Spiel von selbst hinzu' }, autoSteps, ' Stufen automatisch ergänzen'),
+      lostText, addSteps,
+      button('Elemente und Hilfslinien entfernen', 'Deine Flächen bleiben', () => {
+        store.map.elements = [];
+        store.map.surfaces = surfaces().filter(glows);
+        elementId = null;
+        if (!active()) selected = null;
+        changed();
+        refresh();
+      }),
+    ),
     roles,
+    el('div', { className: 'controls elements' }, el('h2', { textContent: '3. Elemente auf die Flächen ziehen' }), palette),
+    panelRows,
+    el('div', { className: 'controls' },
+      el('h2', { textContent: '5. Spielen' }), qr, gameHint, players, startRound,
+      el('label', { title: 'Kleiner für enge Regale, größer für eine leere Wand' }, 'Größe der Figuren', figureSize)),
   );
   document.body.className = 'editor';
   document.body.append(
     header,
-    el('aside', { className: 'left' }, el('h2', { textContent: 'Fläche zeichnen' }), toolbar, el('h2', { textContent: 'Flächen' }), list, el('h2', { textContent: 'Stimmung für alle' }), moods),
+    el('aside', { className: 'left' }, el('h2', { textContent: 'Fläche zeichnen' }), toolbar, el('h2', { textContent: 'Flächen' }), list, grouping, el('h2', { textContent: 'Stimmung für alle' }), moods),
     main,
     el('aside', { className: 'right' }, el('div', { className: 'show-panel' }, controls, el('h2', { textContent: 'Animationen' }), effects), gamePanel),
   );
@@ -151,6 +216,11 @@ export function startEditor(): void {
   function setMode(next: 'show' | 'game'): void {
     mode = next;
     game = null;
+    elementId = null;
+    if (mode === 'show') {
+      if (TOOLS.find((t) => t.id === tool)?.game) tool = 'select';
+      if (active()?.role === 'step') selected = null;
+    }
     document.body.classList.toggle('playing', mode === 'game');
     [...modes.children].forEach((b, i) => b.classList.toggle('on', (i === 0) === (mode === 'show')));
     refresh();
@@ -159,19 +229,99 @@ export function startEditor(): void {
 
   function refreshRoles(): void {
     const s = active();
-    if (!s) {
-      roles.replaceChildren(el('h2', { textContent: 'Bedeutung im Spiel' }), el('p', { className: 'none', textContent: 'Wähle eine Fläche aus. Blaue Stufen ergänzt das Spiel selbst, damit alles erreichbar ist.' }));
+    const e = activeElement();
+    autoSteps.checked = store.map.autoSteps;
+    if (e) {
+      const info = ELEMENTS[e.type];
+      roles.replaceChildren(
+        el('h2', { textContent: info.name }),
+        el('p', { className: 'none', textContent: info.text }),
+        el('div', { className: 'row' },
+          ...(canTurn(e.type) ? [button('Umdrehen', 'Richtung wechseln', () => { e.flip = !e.flip; changed(); })] : []),
+          button('Löschen', 'Element entfernen (Entf)', () => removeElement(e.id))),
+      );
       return;
     }
-    const choice = el('select', {}, ...ROLES.map((r) => el('option', { value: r.id, textContent: r.name })));
+    if (!s) {
+      roles.replaceChildren(el('h2', { textContent: 'Bedeutung im Spiel' }), el('p', { className: 'none', textContent: 'Wähle eine Fläche, eine Linie oder ein Element aus.' }));
+      return;
+    }
+    const choice = el('select', {}, ...rolesFor(s.kind).map((r) => el('option', { value: r.id, textContent: r.name })));
     choice.value = s.role;
-    choice.onchange = () => { s.role = choice.value as Role; changed(); refreshRoles(); };
+    choice.onchange = () => {
+      const role = choice.value as Role;
+      for (const o of chosen()) if (rolesFor(o.kind).some((r) => r.id === role)) o.role = role;
+      changed();
+      refresh();
+    };
     const lonely = s.role === 'portal' && surfaces().filter((o) => o.role === 'portal' && o.visible).length < 2;
     roles.replaceChildren(
       el('h2', { textContent: 'Bedeutung im Spiel' }),
-      el('label', {}, s.name, choice),
+      el('label', {}, chosen().length > 1 ? `${chosen().length} Flächen` : s.name, choice),
       ...(lonely ? [el('p', { className: 'none', textContent: 'Portale brauchen ein zweites Portal.' })] : []),
     );
+  }
+
+  function refreshPanels(): void {
+    const { panels } = store.map;
+    panelRows.replaceChildren(
+      el('h2', { textContent: '4. Anzeigen platzieren' }),
+      ...PANELS.filter((p) => p.id !== 'turn' || gameId === 'tanks').map(({ id, name }) => {
+        const on = el('input', { type: 'checkbox', checked: !panels[id].hidden });
+        on.onchange = () => { panels[id].hidden = !on.checked; changed(); };
+        const size = el('input', { type: 'range', min: String(MIN_SCALE), max: String(MAX_SCALE), step: '0.05', ariaLabel: `Größe: ${name}` });
+        size.value = String(panels[id].scale);
+        size.oninput = () => { panels[id].scale = Number(size.value); };
+        size.onchange = changed;
+        return el('div', { className: 'panel-row' }, el('label', { className: 'check' }, on, ` ${name}`), size);
+      }),
+      el('div', { className: 'row' },
+        button('Verschieben', 'Anzeigen in der Vorschau an ihren Platz ziehen', () => setTool('panels')),
+        button('Zurücksetzen', 'Alle Anzeigen wieder an den üblichen Platz', () => { store.map.panels = defaultPanels(); changed(); refreshPanels(); })),
+    );
+  }
+
+  function refreshGrouping(): void {
+    const some = chosen();
+    const same = some.length > 1 && some.every((s) => s.group && s.group === some[0].group);
+    grouping.replaceChildren(
+      ...(some.length > 1 && !same ? [button('Gruppieren', 'Zählt zusammen als ein Möbelstück (Strg+G)', () => group(true))] : []),
+      ...(some.some((s) => s.group) ? [button('Gruppe lösen', 'Wieder einzelne Flächen', () => group(false))] : []),
+    );
+    grouping.hidden = !grouping.children.length;
+  }
+
+  function group(join: boolean): void {
+    const some = chosen();
+    if (join && some.length < 2) return;
+    const id = newId();
+    const lead = active();
+    for (const s of some) {
+      if (join) {
+        s.group = id;
+        if (lead && rolesFor(s.kind).some((r) => r.id === lead.role)) s.role = lead.role;
+      } else delete s.group;
+    }
+    also.clear();
+    changed();
+    refresh();
+  }
+
+  function removeElement(id: string): void {
+    store.map.elements = elements().filter((e) => e.id !== id);
+    if (elementId === id) elementId = null;
+    changed();
+    refresh();
+  }
+
+  function makeLevel(): void {
+    store.map = suggestLevel(store.map, aspect, figure, density);
+    elementId = null;
+    changed();
+    refresh();
+    say(surfaces().some(glows)
+      ? 'Fertig. Zieh Elemente und Hilfslinien, wohin du willst. Noch einmal klicken würfelt neu, Strg+Z holt das vorige Level zurück.'
+      : 'Fertig, aber noch ohne Möbel. Zeichne links deine Regale und Schränke ein und klicke noch einmal.');
   }
 
   function refreshGame(): void {
@@ -180,6 +330,7 @@ export function startEditor(): void {
     if (key === shownGame) return;
     shownGame = key;
     const chosen = GAMES.find((g) => g.id === gameId)!;
+    document.body.classList.toggle('no-elements', gameId === 'tanks');
     [...gameChoice.children].forEach((b, i) => b.classList.toggle('on', GAMES[i] === chosen));
     gameText.textContent = chosen.text;
     qr.hidden = !game?.ready;
@@ -218,6 +369,8 @@ export function startEditor(): void {
     snapshot = state;
     store.map = JSON.parse(state);
     if (!active()) selected = null;
+    also.clear();
+    if (!activeElement()) elementId = null;
     corner = null;
     persist();
     refresh();
@@ -227,7 +380,9 @@ export function startEditor(): void {
     undo = [];
     redo = [];
     snapshot = JSON.stringify(store.map);
-    selected = surfaces()[0]?.id ?? null;
+    selected = shown()[0]?.id ?? null;
+    also.clear();
+    elementId = null;
     corner = null;
     draft = [];
     persist();
@@ -248,18 +403,37 @@ export function startEditor(): void {
 
   function select(id: string | null): void {
     selected = id;
+    also.clear();
+    elementId = null;
     corner = null;
+    refresh();
+  }
+
+  /** Nimmt eine Fläche zur Auswahl dazu oder wieder heraus. */
+  function toggle(id: string): void {
+    elementId = null;
+    corner = null;
+    if (!selected) selected = id;
+    else if (id === selected) {
+      selected = [...also][0] ?? null;
+      if (selected) also.delete(selected);
+    } else if (!also.delete(id)) also.add(id);
     refresh();
   }
 
   function setTool(next: Tool): void {
     tool = next;
+    corner = null;
+    panelId = null;
     draft = [];
     refreshTools();
   }
 
-  function addSurface(kind: SurfaceKind, points: Vec2[]): void {
-    const s = createSurface(kind, points, surfaces());
+  function addSurface(kind: SurfaceKind, points: Vec2[], step = false): void {
+    const s = createSurface(kind, points, surfaces(), step ? 'Hilfslinie' : undefined);
+    if (step) s.role = 'step';
+    also.clear();
+    elementId = null;
     surfaces().push(s);
     selected = s.id;
     corner = null;
@@ -270,6 +444,7 @@ export function startEditor(): void {
 
   function removeSurface(id: string): void {
     store.map.surfaces = surfaces().filter((s) => s.id !== id);
+    also.delete(id);
     if (selected === id) selected = null;
     corner = null;
     changed();
@@ -277,6 +452,16 @@ export function startEditor(): void {
   }
 
   function duplicate(): void {
+    const e = activeElement();
+    if (e) {
+      if (elements().length >= MAX_ELEMENTS) return say(`Mehr als ${MAX_ELEMENTS} Elemente gehen nicht.`);
+      const at = placed(e.id)!;
+      const copy = { ...e, id: newId(), ...snap(e.type, { x: at.x + 90, y: at.y }, store.map, aspect) };
+      elements().push(copy);
+      elementId = copy.id;
+      changed();
+      return refresh();
+    }
     const s = active();
     if (!s) return;
     const copy: Surface = {
@@ -286,6 +471,7 @@ export function startEditor(): void {
       seed: Math.random() * 100,
       points: s.points.map((p) => ({ x: p.x + 0.03, y: p.y + 0.04 })),
     };
+    delete copy.group;
     surfaces().push(copy);
     select(copy.id);
     changed();
@@ -339,10 +525,12 @@ export function startEditor(): void {
     if (document.activeElement !== roomName) roomName.value = store.map.name;
     empty.hidden = surfaces().length > 0;
     moods.querySelectorAll('button').forEach((b) => (b.disabled = !surfaces().length));
-    list.replaceChildren(...[...surfaces()].reverse().map(surfaceRow));
-    if (!surfaces().length) list.append(el('li', { className: 'none', textContent: 'Noch keine' }));
+    list.replaceChildren(...[...shown()].reverse().map(surfaceRow));
+    if (!shown().length) list.append(el('li', { className: 'none', textContent: 'Noch keine' }));
     refreshControls();
     refreshRoles();
+    refreshPanels();
+    refreshGrouping();
     refreshButtons();
     refreshTools();
   }
@@ -360,9 +548,9 @@ export function startEditor(): void {
     up.disabled = at === surfaces().length - 1;
     return el(
       'li',
-      { className: s.id === selected ? 'on' : '', onclick: () => select(s.id) },
+      { className: chosen().includes(s) ? 'on' : '', onclick: (e) => (e.ctrlKey || e.metaKey ? toggle(s.id) : select(s.id)) },
       act(s.visible ? '●' : '○', s.visible ? 'ausblenden' : 'einblenden', () => { s.visible = !s.visible; changed(); refresh(); }),
-      el('span', { className: 'name', textContent: s.name }),
+      el('span', { className: 'name', textContent: s.group ? `⛓ ${s.name}` : s.name }),
       up,
       act('✕', 'löschen', () => removeSurface(s.id)),
     );
@@ -381,13 +569,13 @@ export function startEditor(): void {
     const slider = (label: string, key: 'speed' | 'scale' | 'intensity', min: number, max: number): HTMLLabelElement => {
       const input = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05' });
       input.value = String(s[key]);
-      input.oninput = () => { s[key] = Number(input.value); };
+      input.oninput = () => { chosen().forEach((o) => { o[key] = Number(input.value); }); };
       input.onchange = changed;
       return el('label', {}, label, input);
     };
     const swatch = (label: string, key: 'color1' | 'color2'): HTMLLabelElement => {
       const input = el('input', { type: 'color', value: s[key] });
-      input.oninput = () => { s[key] = input.value; };
+      input.oninput = () => { chosen().forEach((o) => { o[key] = input.value; }); };
       input.onchange = changed;
       return el('label', {}, label, input);
     };
@@ -427,8 +615,10 @@ export function startEditor(): void {
       onclick: () => {
         const s = active();
         if (!s) return say('Zeichne oder wähle zuerst eine Fläche.');
-        const { speed, scale, intensity } = s;
-        Object.assign(s, lookFor(e.id), { speed, scale, intensity });
+        for (const o of chosen()) {
+          const { speed, scale, intensity } = o;
+          Object.assign(o, lookFor(e.id), { speed, scale, intensity });
+        }
         changed();
         refreshControls();
       },
@@ -444,8 +634,99 @@ export function startEditor(): void {
     t.ctx.drawImage(thumbCanvas, 0, 0);
   }
 
+  // ---------- Elemente zum Ziehen ----------
+  /** Ruhendes Element für Vorschau und Auswahl. */
+  const still = (e: Placed): Machine => ({
+    ...e, home: { x: e.x, y: e.y }, age: 0, wait: 0, hp: 1, gone: 0, aim: Math.atan2(e.n.y, e.n.x) + (e.type === 'turret' ? 0.7 : 0),
+    reach: e.type === 'heal' ? 1 : 0, on: !['geyser', 'fan'].includes(e.type), dir: e.flip ? -1 : 1, board: null, power: 'jet', flash: 0,
+  });
+  const icon = (type: ElementType): HTMLCanvasElement => {
+    const c = el('canvas', { width: 128, height: 104 });
+    const g = c.getContext('2d')!;
+    const wide = ['conveyor', 'shock'].includes(type) ? 0.52 : ['gravity', 'hole'].includes(type) ? 0.27 : ['lift', 'crumble', 'heli', 'fan'].includes(type) ? 0.85 : 1.15;
+    const low = ELEMENTS[type].mount === 'floor' || ELEMENTS[type].mount === 'edge';
+    g.translate(64, low && type !== 'saw' ? 90 : type === 'spider' ? 28 : 54);
+    drawMachine(g, still({ id: '', type, x: 0, y: 0, n: { x: 0, y: -1 }, flip: false }), wide, 0.4);
+    return c;
+  };
+  for (const { id, name } of ELEMENT_GROUPS) {
+    const items = ELEMENT_TYPES.filter((t) => ELEMENTS[t].group === id).map((type) => {
+      const b = el('button', { title: ELEMENTS[type].text }, icon(type), ELEMENTS[type].name);
+      b.onpointerdown = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        carry = { type, from: { x: e.clientX, y: e.clientY }, id: null };
+      };
+      // Mit der Tastatur landet das Element in der Mitte.
+      b.onclick = (e) => { if (e.detail === 0) dropElement(type, { x: 0.5, y: 0.5 }); };
+      return b;
+    });
+    palette.append(el('h3', { textContent: name }), el('div', { className: 'items' }, ...items));
+  }
+  let carry: { type: ElementType; from: Vec2; id: string | null } | null = null;
+
+  function dropElement(type: ElementType, p: Vec2): string | null {
+    if (elements().length >= MAX_ELEMENTS) {
+      say(`Mehr als ${MAX_ELEMENTS} Elemente gehen nicht.`);
+      return null;
+    }
+    const flip = canTurn(type) && p.x > 0.5;
+    const e: LevelElement = { id: newId(), type, ...snap(type, virtual(p), store.map, aspect), ...(flip ? { flip } : {}) };
+    elements().push(e);
+    elementId = e.id;
+    selected = null;
+    also.clear();
+    if (tool !== 'select') setTool('select');
+    if (!carry) changed();
+    refresh();
+    return e.id;
+  }
+
+  addEventListener('pointermove', (e) => {
+    if (!carry) return;
+    const p = place(e);
+    const over = p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+    if (over && !carry.id) carry.id = dropElement(carry.type, p);
+    if (over && carry.id) moveElement(carry.id, p);
+    else if (!over && carry.id) {
+      store.map.elements = elements().filter((o) => o.id !== carry!.id);
+      carry.id = null;
+    }
+    document.body.style.cursor = over ? 'grabbing' : 'copy';
+  });
+  const endCarry = (e: PointerEvent): void => {
+    if (!carry) return;
+    const { type, from, id } = carry;
+    carry = null;
+    document.body.style.cursor = '';
+    // Nur angetippt: in die Mitte legen, von dort lässt es sich schieben.
+    if (!id && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) dropElement(type, { x: 0.5, y: 0.5 });
+    changed();
+    refresh();
+  };
+  addEventListener('pointerup', endCarry);
+  addEventListener('pointercancel', endCarry);
+
+  const virtual = (p: Vec2): Vec2 => ({ x: p.x * VIRTUAL_HEIGHT * aspect, y: p.y * VIRTUAL_HEIGHT });
+  const placed = (id: string): Placed | undefined => currentLevel().elements.find((e) => e.id === id);
+  function moveElement(id: string, p: Vec2): void {
+    const e = elements().find((o) => o.id === id);
+    if (!e) return;
+    delete e.host;
+    Object.assign(e, snap(e.type, virtual(p), store.map, aspect));
+  }
+  const elementAt = (p: Vec2): string | null => {
+    if (mode !== 'game' || gameId === 'tanks') return null;
+    const v = virtual(p);
+    const reach = Math.max(36 * figure, (16 * VIRTUAL_HEIGHT) / overlay.clientHeight);
+    return [...currentLevel().elements].reverse().find((e) => {
+      const up = ELEMENTS[e.type].mount === 'free' ? 0 : 24 * figure;
+      return Math.hypot(e.x + e.n.x * up - v.x, e.y + e.n.y * up - v.y) < reach;
+    })?.id ?? null;
+  };
+
   // ---------- Maus ----------
-  const place = (e: PointerEvent): Vec2 => {
+  const place = (e: MouseEvent): Vec2 => {
     const r = overlay.getBoundingClientRect();
     return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
   };
@@ -456,8 +737,11 @@ export function startEditor(): void {
   };
   const surfaceAt = (p: Vec2): Surface | undefined => {
     const v = { x: p.x * VIRTUAL_HEIGHT * aspect, y: p.y * VIRTUAL_HEIGHT };
-    return [...surfaces()].reverse().find((s) => {
-      const shape = s.visible && shapeOf(s, aspect);
+    return [...shown()].reverse().find((s) => {
+      if (!s.visible) return false;
+      // Linien sind dünn, deshalb zählt auch knapp daneben.
+      if (s.kind === 'line') return s.points.some((a, i) => i > 0 && distance(nearestOn(px(s.points[i - 1]), px(a), px(p)), px(p)) < 9);
+      const shape = shapeOf(s, aspect);
       return shape && contains(shape.outline, v);
     });
   };
@@ -466,6 +750,43 @@ export function startEditor(): void {
     const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
     return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
   };
+  /** Mitten der Kanten; dort lässt sich eine neue Ecke herausziehen. */
+  const middles = (points: Vec2[]): Vec2[] => points.map((a, i) => {
+    const b = points[(i + 1) % points.length];
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  });
+  const grabField = (p: Vec2): void => {
+    const { field } = store.map;
+    let corners: number[] = [];
+    const at = cornerAt(field, p);
+    const mid = at < 0 && field.length < MAX_FIELD ? cornerAt(middles(field), p) : -1;
+    if (at >= 0) corners = [at];
+    else if (mid >= 0) {
+      field.splice(mid + 1, 0, middles(field)[mid]);
+      corners = [mid + 1];
+    } else {
+      const edge = field.findIndex((a, i) => distance(nearestOn(px(a), px(field[(i + 1) % field.length]), px(p)), px(p)) < 12);
+      if (edge >= 0) corners = [edge, (edge + 1) % field.length];
+    }
+    corner = corners.length === 1 ? corners[0] : null;
+    if (corners.length) drag = { kind: 'field', corners, start: p, origin: structuredClone(field), moved: false };
+  };
+  const panelAt = (p: Vec2): PanelId | null => PANELS.filter((o) => {
+    const spot = store.map.panels[o.id];
+    const v = virtual({ x: p.x - spot.x, y: p.y - spot.y });
+    return !spot.hidden && (o.id !== 'turn' || gameId === 'tanks') && Math.abs(v.x) < (o.w / 2) * spot.scale && Math.abs(v.y) < (o.h / 2) * spot.scale;
+  })
+    // Liegen welche übereinander, gewinnt die kleinste.
+    .sort((a, b) => a.w * a.h * store.map.panels[a.id].scale ** 2 - b.w * b.h * store.map.panels[b.id].scale ** 2)[0]?.id ?? null;
+  overlay.addEventListener('wheel', (e) => {
+    const at = tool === 'panels' ? panelAt(place(e)) : null;
+    if (!at) return;
+    e.preventDefault();
+    const spot = store.map.panels[at];
+    spot.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, spot.scale * (e.deltaY < 0 ? 1.06 : 1 / 1.06)));
+    changed();
+    refreshPanels();
+  }, { passive: false });
   const closeDraft = (): void => {
     if (draft.length >= 3) addSurface('polygon', draft);
   };
@@ -483,6 +804,12 @@ export function startEditor(): void {
       return;
     }
     overlay.setPointerCapture(e.pointerId);
+    if (tool === 'field') return grabField(p);
+    if (tool === 'panels') {
+      panelId = panelAt(p);
+      if (panelId) drag = { kind: 'panel', id: panelId, start: p, origin: { ...store.map.panels[panelId] }, moved: false };
+      return;
+    }
     if (tool !== 'select') {
       drag = { kind: 'draw', start: p, end: p };
       return;
@@ -494,10 +821,26 @@ export function startEditor(): void {
       drag = { kind: 'corner', index, start: p, origin: structuredClone(current.points), moved: false };
       return;
     }
+    const element = elementAt(p);
+    if (element) {
+      select(null);
+      elementId = element;
+      refresh();
+      drag = { kind: 'element', id: element, start: p, moved: false };
+      return;
+    }
     const hit = surfaceAt(p);
-    if (hit?.id !== selected) select(hit?.id ?? null);
+    if (hit && (e.ctrlKey || e.metaKey)) return toggle(hit.id);
+    if (!hit || !chosen().includes(hit)) select(hit?.id ?? null);
+    else if (hit.id !== selected) {
+      // Innerhalb der Auswahl nur wechseln, wessen Ecken man sieht.
+      if (selected) also.add(selected);
+      also.delete(hit.id);
+      selected = hit.id;
+      refresh();
+    }
     corner = null;
-    if (hit) drag = { kind: 'move', start: p, origin: structuredClone(hit.points), moved: false };
+    if (hit) drag = { kind: 'move', start: p, origin: new Map(chosen().map((s) => [s.id, structuredClone(s.points)])), moved: false };
   });
 
   overlay.addEventListener('pointermove', (e) => {
@@ -508,29 +851,71 @@ export function startEditor(): void {
       drag.end = p;
       return;
     }
-    const s = active();
-    if (!s) return;
     // Kleine Zitterer beim Anklicken sollen nichts verschieben.
     if (!drag.moved && distance(px(p), px(drag.start)) < 3) return;
     drag.moved = true;
     const k = e.shiftKey ? 0.2 : 1;
     const dx = (p.x - drag.start.x) * k;
     const dy = (p.y - drag.start.y) * k;
-    const { origin } = drag;
-    s.points = origin.map((o, i) => (drag?.kind === 'corner' && i !== drag.index ? o : { x: o.x + dx, y: o.y + dy }));
+    if (drag.kind === 'element') return moveElement(drag.id, p);
+    const shift = (o: Vec2): Vec2 => ({ x: o.x + dx, y: o.y + dy });
+    if (drag.kind === 'move') {
+      for (const s of surfaces()) {
+        const from = drag.origin.get(s.id);
+        if (from) s.points = from.map(shift);
+      }
+      return;
+    }
+    if (drag.kind === 'panel') {
+      const at = shift(drag.origin);
+      Object.assign(store.map.panels[drag.id], { x: Math.min(1, Math.max(0, at.x)), y: Math.min(1, Math.max(0, at.y)) });
+      return;
+    }
+    if (drag.kind === 'field') {
+      const { corners } = drag;
+      const keep = (v: number): number => Math.min(1, Math.max(0, v));
+      store.map.field = drag.origin.map((o, i) => (corners.includes(i) ? { x: keep(o.x + dx), y: keep(o.y + dy) } : o));
+      return;
+    }
+    const { origin, index } = drag;
+    const s = active();
+    if (s) s.points = origin.map((o, i) => (i === index ? shift(o) : o));
   });
 
   const endDrag = (): void => {
     const d = drag;
     drag = null;
     if (!d) return;
-    if (d.kind !== 'draw') return changed();
+    if (d.kind !== 'draw') {
+      changed();
+      return d.kind === 'element' ? refreshRoles() : undefined;
+    }
+    if (tool === 'line' || tool === 'step') {
+      if (distance(px(d.end), px(d.start)) < 12) return say('Halte die Maustaste gedrückt und zieh die Linie.');
+      const again = tool === 'step';
+      addSurface('line', d.start.x <= d.end.x ? [d.start, d.end] : [d.end, d.start], again);
+      // Hilfslinien setzt man meist mehrere hintereinander.
+      if (again) setTool('step');
+      return;
+    }
     const size = { x: Math.abs(px(d.end).x - px(d.start).x), y: Math.abs(px(d.end).y - px(d.start).y) };
     if (size.x < 8 || size.y < 8) return say('Halte die Maustaste gedrückt und zieh die Fläche auf.');
     if (tool === 'quad' || tool === 'ellipse') addSurface(tool, rectangle(d.start, d.end));
   };
   overlay.addEventListener('pointerup', endDrag);
   overlay.addEventListener('pointercancel', endDrag);
+  // Doppelklick auf eine Kante macht daraus einen Knick, so folgen Linien und freie Formen jedem Umriss.
+  overlay.addEventListener('dblclick', (e) => {
+    const s = active();
+    if (tool !== 'select' || !s || (s.kind !== 'line' && s.kind !== 'polygon') || s.points.length >= (s.kind === 'line' ? MAX_LINE : MAX_POINTS)) return;
+    const p = place(e);
+    if (cornerAt(s.points, p) >= 0) return;
+    const at = s.points.findIndex((a, i) => (i < s.points.length - 1 || s.kind === 'polygon') && distance(nearestOn(px(a), px(s.points[(i + 1) % s.points.length]), px(p)), px(p)) < 10);
+    if (at < 0) return;
+    s.points.splice(at + 1, 0, p);
+    corner = at + 1;
+    changed();
+  });
   overlay.addEventListener('pointerleave', () => { if (!drag) hover = null; });
 
   // ---------- Tastatur ----------
@@ -548,19 +933,34 @@ export function startEditor(): void {
       if (key === 'z') { e.preventDefault(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); }
       else if (key === 'y') { e.preventDefault(); travel(redo, undo); }
       else if (key === 'd') { e.preventDefault(); duplicate(); }
+      else if (key === 'g') { e.preventDefault(); group(true); }
       return;
     }
     if (key === 'b') return setBlack(!black);
     if (key === 'escape') return setTool('select');
     if (key === 'enter' && draft.length) return closeDraft();
+    const erase = key === 'delete' || key === 'backspace';
+    if (erase && tool === 'field') {
+      if (corner === null || store.map.field.length <= 3) return;
+      store.map.field.splice(corner, 1);
+      corner = null;
+      return changed();
+    }
+    if (erase && elementId) return removeElement(elementId);
     const s = active();
     if (!s) return;
-    if (key === 'delete' || key === 'backspace') return removeSurface(s.id);
+    if (erase) {
+      const gone = new Set(chosen().map((o) => o.id));
+      store.map.surfaces = surfaces().filter((o) => !gone.has(o.id));
+      return select(null), changed();
+    }
     const step = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key];
     if (!step) return;
     e.preventDefault();
     const k = (e.shiftKey ? 10 : 1) / VIRTUAL_HEIGHT;
-    s.points = s.points.map((p, i) => (corner === null || corner === i ? { x: p.x + (step[0] * k) / aspect, y: p.y + step[1] * k } : p));
+    const nudge = (p: Vec2): Vec2 => ({ x: p.x + (step[0] * k) / aspect, y: p.y + step[1] * k });
+    if (corner !== null) s.points = s.points.map((p, i) => (corner === i ? nudge(p) : p));
+    else chosen().forEach((o) => { o.points = o.points.map(nudge); });
     changed();
   });
 
@@ -648,10 +1048,20 @@ export function startEditor(): void {
     }
   }
 
-  let level: { key: string; value: Level } | null = null;
+  let level: { key: string; value: Level; size: number; preview: Machines<never> } | null = null;
   function currentLevel(): Level {
-    const key = JSON.stringify([aspect, figure, surfaces().map((s) => [s.points, s.role, s.visible])]);
-    if (level?.key !== key) level = { key, value: buildLevel(surfaces(), aspect, figure) };
+    const key = levelKey(store.map, aspect, figure);
+    if (level?.key !== key) {
+      const value = buildLevel(store.map, aspect, figure);
+      const idle = (): boolean => false;
+      const preview = new Machines<never>({ level: value, size: figure, players: () => [], random: () => 0.4, harm: idle, heal: idle, arm: idle, shield: idle, blast: idle, spark: idle });
+      level = { key, value, size: figure, preview };
+      const { platforms, elements: far } = value.lost;
+      const count = platforms.length + (gameId === 'tanks' ? 0 : far.size);
+      lostText.hidden = !count;
+      lostText.textContent = count === 1 ? 'Eine Stelle ist für Figuren nicht erreichbar, sie pulsiert rot.' : `${count} Stellen sind für Figuren nicht erreichbar, sie pulsieren rot.`;
+      addSteps.hidden = !count || store.map.autoSteps;
+    }
     return level.value;
   }
 
@@ -662,13 +1072,37 @@ export function startEditor(): void {
       ctx.save();
       const k = overlay.height / VIRTUAL_HEIGHT;
       ctx.scale(k, k);
-      drawLevel(ctx, currentLevel(), figure, clock());
+      const now = currentLevel();
+      drawLevel(ctx, now, figure, clock(), true);
+      if (gameId !== 'tanks') {
+        level!.preview.update(1 / 60, true);
+        for (const m of level!.preview.list) drawMachine(ctx, m, figure, clock());
+        const e = now.elements.find((o) => o.id === elementId);
+        if (e) {
+          ctx.beginPath();
+          ctx.arc(e.x + e.n.x * 24 * figure, e.y + e.n.y * 24 * figure, 52 * figure, 0, Math.PI * 2);
+          ctx.setLineDash([14, 10]);
+          ctx.strokeStyle = '#22e0ff';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
       ctx.restore();
     }
-    surfaces().forEach((s) => { if (s.id !== selected) drawGuide(ctx, s, { active: false, corner: null, ratio }); });
+    const some = new Set(chosen());
+    shown().forEach((s) => { if (s.id !== selected) drawGuide(ctx, s, { active: false, with: some.has(s), corner: null, ratio }); });
     const s = active();
-    if (s) drawGuide(ctx, s, { active: true, corner, ratio });
-    const line = drag?.kind === 'draw' ? rectangle(drag.start, drag.end) : draft.length && hover ? [...draft, hover] : draft;
+    if (s && tool !== 'field' && tool !== 'panels') drawGuide(ctx, s, { active: true, corner, ratio });
+    if (tool === 'field') drawField(ratio);
+    if (tool === 'panels') {
+      ctx.save();
+      ctx.scale(overlay.height / VIRTUAL_HEIGHT, overlay.height / VIRTUAL_HEIGHT);
+      drawPanelFrames(ctx, store.map.panels, VIRTUAL_HEIGHT * aspect, VIRTUAL_HEIGHT, panelId, gameId === 'tanks');
+      ctx.restore();
+    }
+    const straight = tool === 'line' || tool === 'step';
+    const line = drag?.kind === 'draw' ? (straight ? [drag.start, drag.end] : rectangle(drag.start, drag.end)) : draft.length && hover ? [...draft, hover] : draft;
     if (!line.length) return;
     ctx.strokeStyle = '#22e0ff';
     ctx.lineWidth = 2 * ratio;
@@ -689,6 +1123,34 @@ export function startEditor(): void {
     });
   }
 
+  function drawField(ratio: number): void {
+    const { field } = store.map;
+    const at = (p: Vec2): [number, number] => [p.x * overlay.width, p.y * overlay.height];
+    ctx.beginPath();
+    ctx.rect(0, 0, overlay.width, overlay.height);
+    field.forEach((p, i) => (i ? ctx.lineTo(...at(p)) : ctx.moveTo(...at(p))));
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0,0,0,.6)';
+    ctx.fill('evenodd');
+    ctx.beginPath();
+    field.forEach((p) => ctx.lineTo(...at(p)));
+    ctx.closePath();
+    ctx.strokeStyle = '#ffd23c';
+    ctx.lineWidth = 3 * ratio;
+    ctx.stroke();
+    const dots = (points: Vec2[], r: number, fill: string): void => points.forEach((p, i) => {
+      ctx.beginPath();
+      ctx.arc(...at(p), (i === corner && r > 5 ? r + 3 : r) * ratio, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1.5 * ratio;
+      ctx.stroke();
+    });
+    dots(middles(field), 4, '#a88a2a');
+    dots(field, 8, '#ffd23c');
+  }
+
   let sent = '';
   let sentTo: Window | null = null;
   let sentAt = 0;
@@ -697,9 +1159,11 @@ export function startEditor(): void {
     // Beim Zeichnen einer neuen Fläche sieht man den Entwurf schon auf der Wand.
     const drawing: Surface[] =
       drag?.kind === 'draw' && (tool === 'quad' || tool === 'ellipse')
-        ? [{ ...createSurface(tool, rectangle(drag.start, drag.end), []), ...lookFor('grid'), id: 'draft', seed: 0 }]
+        ? [{ ...createSurface(tool, rectangle(drag.start, drag.end), []), ...lookFor('grid'), role: 'deco', id: 'draft', seed: 0 }]
+        : drag?.kind === 'draw'
+          ? [{ ...createSurface('line', [drag.start, drag.end], []), ...lookFor('grid'), role: 'deco', id: 'draft', seed: 0 }]
         : draft.length >= 2 && hover
-          ? [{ ...createSurface('polygon', [...draft, hover], []), ...lookFor('grid'), id: 'draft', seed: 0 }]
+          ? [{ ...createSurface('polygon', [...draft, hover], []), ...lookFor('grid'), role: 'deco', id: 'draft', seed: 0 }]
           : [];
     const frame: Frame = {
       map: { ...store.map, surfaces: [...surfaces(), ...drawing] },
@@ -707,6 +1171,7 @@ export function startEditor(): void {
       guide: showGuide && selected && !black && (mode === 'show' || drag) ? { surface: selected, corner } : null,
       pointer: showGuide && (mode === 'show' || drag) ? hover : null,
       game: mode === 'game' ? { id: gameId, size: figure } : null,
+      panels: tool === 'panels' ? { active: panelId } : null,
     };
     const text = JSON.stringify(frame);
     // Einmal je Sekunde auch ohne Änderung, falls das Fenster neu geladen wurde.
@@ -730,7 +1195,7 @@ export function startEditor(): void {
   function loop(now: number): void {
     requestAnimationFrame(loop);
     layout();
-    renderer.draw(black ? [] : mode === 'game' ? surfaces().map((s) => ({ ...s, intensity: s.intensity * 0.4 })) : surfaces(), aspect, clock());
+    renderer.draw(black ? [] : mode === 'game' ? surfaces().filter(glows).map((s) => ({ ...s, intensity: s.intensity * 0.4 })) : surfaces().filter(glows), aspect, clock());
     drawOverlay();
     sendFrame(now);
     if (mode === 'show' && frames++ % 4 === 0) drawThumb();

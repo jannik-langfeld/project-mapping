@@ -1,11 +1,14 @@
 import { BOT, PLAYER_STYLES, type GameEvent, type Player } from './arena';
 import { Brawl, LIVES, WEAPONS, type Fighter } from './brawl';
 import { Climb } from './climb';
-import { drawBattle, drawFighters, drawLevel, drawLives, drawParticles, drawPlayer, drawScores, drawStar, drawTanks, text, type Particle } from './draw';
-import { buildLevel, type Level } from './level';
+import { drawBattle, drawFighters, drawLevel, drawLives, drawParticles, drawPlayer, drawScores, drawStar, drawTanks, drawTurn, type Particle } from './draw';
+import { drawBolts, drawMachine, drawPower } from './gear';
+import { defaultPanels, onPanel, type PanelId } from './hud';
+import { buildLevel, levelKey, type Level } from './level';
+import { POWERS } from './machines';
+import { text } from './text';
 import { SHELLS, TANK_LIVES, Tanks, type Tank } from './tanks';
-import type { Surface } from '../model';
-import { VIRTUAL_HEIGHT } from '../model';
+import { VIRTUAL_HEIGHT, type RoomMap } from '../model';
 import { Host } from '../net/host';
 import { joinUrl, type Phase, type ToPhone } from '../net/protocol';
 import { drawQr } from '../net/qr';
@@ -32,14 +35,15 @@ export class GameSession {
   private host: Host;
   private particles: Particle[] = [];
   private levelKey = '';
+  private panels = defaultPanels();
   private told = new Map<string, string>();
   private keys = new Set<string>();
   private keyJumps = 0;
   private keyShots = 0;
   private stop = new AbortController();
 
-  constructor(surfaces: Surface[], aspect: number, size: number, id: GameId) {
-    this.game = create(id, buildLevel(surfaces, aspect, size), size);
+  constructor(map: RoomMap, aspect: number, size: number, id: GameId) {
+    this.game = create(id, buildLevel(map, aspect, size), size);
     this.host = new Host({
       join: (token) => this.game.join(token) !== null,
       leave: (token) => {
@@ -111,10 +115,10 @@ export class GameSession {
     };
   }
 
-  frame(ctx: CanvasRenderingContext2D, surfaces: Surface[], aspect: number, size: number, seconds: number, t: number): void {
-    const key = JSON.stringify([aspect, size, surfaces.map((s) => [s.points, s.role, s.visible, s.kind])]);
+  frame(ctx: CanvasRenderingContext2D, map: RoomMap, aspect: number, size: number, seconds: number, t: number): void {
+    const key = levelKey(map, aspect, size);
     if (key !== this.levelKey) {
-      if (this.levelKey) this.game.setLevel(buildLevel(surfaces, aspect, size), size);
+      if (this.levelKey) this.game.setLevel(buildLevel(map, aspect, size), size);
       this.levelKey = key;
     }
     this.game.update(seconds);
@@ -126,6 +130,7 @@ export class GameSession {
       p.y += p.vy * seconds;
     }
     this.tellPhones();
+    this.panels = map.panels;
     this.draw(ctx, t);
   }
 
@@ -141,7 +146,7 @@ export class GameSession {
   }
 
   private react(e: GameEvent): void {
-    const { color } = PLAYER_STYLES[e.player.style];
+    const color = e.player ? PLAYER_STYLES[e.player.style].color : '#ff9a5c';
     if (e.type === 'star') this.burst(e.x, e.y, 36, ['#ffe14a', '#fff', color], 420);
     else if (e.type === 'stomp') this.burst(e.x, e.y, 14, ['#fff', color], 260);
     else if (e.type === 'burn') this.burst(e.x, e.y, 26, ['#ff5a1f', '#ffb300'], 340);
@@ -152,7 +157,7 @@ export class GameSession {
     else if (e.type === 'pickup') this.burst(e.x, e.y, 14, ['#fff', '#ffe14a'], 240);
     else if (e.type === 'win') for (let i = 0; i < 6; i++) this.burst(((i + 0.5) / 6) * this.game.level.width, 260, 40, PLAYER_STYLES.map((s) => s.color), 620);
     const buzz = { win: 300, out: 250, hit: 60, burn: 60, stomp: 60, star: 60, pickup: 30, turn: 200 }[e.type as string];
-    if (buzz) this.host.send(e.player.token, { t: 'buzz', ms: buzz });
+    if (buzz && e.player) this.host.send(e.player.token, { t: 'buzz', ms: buzz });
   }
 
   private tellPhones(): void {
@@ -183,6 +188,7 @@ export class GameSession {
     }
     const { lives, weapon, ammo } = p as Fighter;
     if (!lives) return 'Ausgeschieden';
+    if (p.power) return `${'♥'.repeat(lives)} ${POWERS[p.power.id].name}`;
     return `${'♥'.repeat(lives)} ${WEAPONS[weapon].name}${Number.isFinite(ammo) ? ` ${ammo}` : ''}`;
   }
 
@@ -191,8 +197,14 @@ export class GameSession {
     const { width, height } = game.level;
     ctx.save();
     ctx.scale(ctx.canvas.width / width, ctx.canvas.height / VIRTUAL_HEIGHT);
-    drawLevel(ctx, game.level, game.size, t);
-    if (game.phase === 'lobby') this.drawLobby(ctx, width, height);
+    // Unerreichbares nur vor der Runde zeigen, solange man noch etwas ändern kann.
+    drawLevel(ctx, game.level, game.size, t, game.phase === 'lobby');
+    if (game.machines) {
+      for (const m of game.machines.list) drawMachine(ctx, m, game.size, t);
+      drawBolts(ctx, game.machines.bolts, game.size);
+    }
+    const panel = (id: PanelId, draw: () => void): void => onPanel(ctx, this.panels[id], width, height, draw);
+    if (game.phase === 'lobby') panel('qr', () => this.drawLobby(ctx));
     if (game.id === 'climb') {
       if (game.star) drawStar(ctx, game.star.x, game.star.y, 26 * game.size, t);
       for (const p of game.players) drawPlayer(ctx, p, game.size, t);
@@ -202,34 +214,36 @@ export class GameSession {
       drawBattle(ctx, game, t);
       drawFighters(ctx, game, t);
     }
+    for (const p of game.players) if (!p.out && p.power?.id !== 'ghost') drawPower(ctx, p, game.size);
     drawParticles(ctx, this.particles);
     if (game.phase !== 'lobby') {
-      if (game.id === 'climb') drawScores(ctx, game);
-      else if (game.id === 'brawl') drawLives(ctx, game, LIVES);
-      else drawLives(ctx, game, TANK_LIVES);
+      panel('score', () => {
+        if (game.id === 'climb') drawScores(ctx, game);
+        else drawLives(ctx, game, game.id === 'brawl' ? LIVES : TANK_LIVES);
+      });
+      if (game.id === 'tanks') panel('turn', () => drawTurn(ctx, game));
     }
-    if (game.phase === 'countdown') {
-      text(ctx, String(Math.ceil(game.timer)), width / 2, height * 0.42, 260 * (0.8 + 0.2 * (game.timer % 1)));
-      text(ctx, game.id === 'climb' ? 'Hol dir 5 Sterne' : 'Der Letzte gewinnt', width / 2, height * 0.64, 64);
-    }
-    if (game.phase === 'won' && game.winner) {
-      const style = PLAYER_STYLES[game.winner.style];
-      text(ctx, `${style.name} gewinnt!`, width / 2, height * 0.42, 150, style.color);
-    }
+    panel('message', () => {
+      if (game.phase === 'countdown') {
+        text(ctx, String(Math.ceil(game.timer)), 0, -40, 260 * (0.8 + 0.2 * (game.timer % 1)));
+        text(ctx, game.id === 'climb' ? 'Hol dir 5 Sterne' : 'Der Letzte gewinnt', 0, 150, 64);
+      } else if (game.phase === 'won' && game.winner) {
+        const style = PLAYER_STYLES[game.winner.style];
+        text(ctx, `${style.name} gewinnt!`, 0, 0, 150, style.color);
+      }
+    });
     ctx.restore();
   }
 
-  private drawLobby(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  private drawLobby(ctx: CanvasRenderingContext2D): void {
     const s = 330;
-    const x = width / 2 - s / 2;
-    const y = height * 0.44 - s / 2;
     if (this.host.ready) {
-      drawQr(ctx, joinUrl(this.host.code), x, y, s);
-      text(ctx, 'Mit dem Handy scannen und mitspielen', width / 2, y - 50, 48);
+      drawQr(ctx, joinUrl(this.host.code), -s / 2, -s / 2, s);
+      text(ctx, 'Mit dem Handy scannen und mitspielen', 0, -s / 2 - 50, 48);
     } else {
-      text(ctx, this.host.error || 'Verbindung wird aufgebaut …', width / 2, y + s / 2, 44);
+      text(ctx, this.host.error || 'Verbindung wird aufgebaut …', 0, 0, 44);
     }
-    text(ctx, this.game.players.length ? 'Start am Handy oder am Laptop' : 'Oder Pfeiltasten am Laptop drücken', width / 2, y + s + 50, 40, '#a9d8ff');
+    text(ctx, this.game.players.length ? 'Start am Handy oder am Laptop' : 'Oder Pfeiltasten am Laptop drücken', 0, s / 2 + 50, 40, '#a9d8ff');
   }
 
   close(): void {

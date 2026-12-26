@@ -99,6 +99,101 @@ const scenarios = {
     await r.close();
   },
 
+  /** Level-Editor: Spielfeld, Linien, Gruppen, Elemente ziehen, Level-Knopf, Anzeigen und Runde darin. */
+  async editor(env) {
+    const r = await room(env, 'Möbelkrieg');
+    const { editor } = r;
+    const map = () => editor.evaluate(() => { const s = JSON.parse(localStorage['project-mapping']); return s.maps[s.current]; });
+    const stage = await editor.locator('.overlay').boundingBox();
+    const at = (x, y) => [stage.x + x * stage.width, stage.y + y * stage.height];
+    const drag = async (from, to) => {
+      await editor.mouse.move(...from);
+      await editor.mouse.down();
+      await editor.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 });
+      await editor.mouse.move(...to, { steps: 4 });
+      await editor.mouse.up();
+    };
+    const tool = (name) => editor.click(`.tools button:has-text("${name}")`);
+    const shot = (name) => editor.screenshot({ path: `${SHOTS}/editor-${name}.png` });
+
+    // Boden als Kante hochziehen, dann eine Ecke in der Mitte absetzen.
+    await tool('Spielfeld');
+    await drag(at(0.3, 1066 / 1080), at(0.3, 0.95));
+    assert.ok(Math.abs((await map()).field[2].y - 0.95) < 0.02, 'Boden verschoben');
+    await drag(at(0.5, (await map()).field[2].y), at(0.5, 0.97));
+    assert.equal((await map()).field.length, 5, 'neue Ecke im Boden');
+    await shot('spielfeld');
+    await editor.keyboard.press('Delete');
+    assert.equal((await map()).field.length, 4, 'Ecke wieder entfernt');
+
+    await tool('Linie');
+    await drag(at(0.35, 0.4), at(0.6, 0.4));
+    let last = (await map()).surfaces.at(-1);
+    assert.deepEqual([last.kind, last.role], ['line', 'ceiling']);
+    await tool('Hilfslinie');
+    await drag(at(0.4, 0.6), at(0.5, 0.6));
+    last = (await map()).surfaces.at(-1);
+    assert.deepEqual([last.kind, last.role], ['line', 'step']);
+    await tool('Auswählen');
+
+    // Zwei Möbel gruppieren und zusammen verschieben.
+    await editor.mouse.click(...at(0.15, 0.7));
+    await editor.keyboard.down('Control');
+    await editor.mouse.click(...at(0.45, 0.8));
+    await editor.keyboard.up('Control');
+    await editor.click('button:has-text("Gruppieren")');
+    const before = (await map()).surfaces;
+    assert.ok(before[0].group && before[0].group === before[1].group, 'gruppiert');
+    await drag(at(0.15, 0.7), at(0.15, 0.68));
+    const after = (await map()).surfaces;
+    for (const i of [0, 1]) assert.ok(after[i].points[0].y < before[i].points[0].y - 0.01, 'Gruppe bewegt sich zusammen');
+
+    // Element aus der Auswahl auf ein Möbel ziehen.
+    const turret = editor.locator('.items button:has-text("Geschützturm")');
+    await turret.scrollIntoViewIfNeeded();
+    const b = await turret.boundingBox();
+    await drag([b.x + b.width / 2, b.y + b.height / 2], at(0.8, 0.44));
+    const [gun] = (await map()).elements;
+    assert.equal(gun.type, 'turret');
+    assert.equal(gun.host.surface, after[2].id, 'hängt am Möbel');
+    await shot('element');
+
+    // Unerreichbares wird gemeldet, sobald nichts mehr von selbst ergänzt wird.
+    await editor.uncheck('label:has-text("Stufen automatisch") input');
+    await editor.waitForSelector('.lost:not([hidden])');
+    await shot('unerreichbar');
+    await editor.click('button:has-text("Stufen ergänzen")');
+    await editor.waitForSelector('.lost', { state: 'hidden' });
+
+    for (const name of ['Ruhig', 'Wild']) {
+      await editor.selectOption('select[aria-label^="Wie viel"]', { label: name });
+      await editor.click('button.make');
+    }
+    assert.ok((await map()).elements.length >= 8, 'Level gefüllt');
+    await editor.waitForTimeout(300);
+    await shot('level');
+
+    await tool('Anzeigen');
+    await drag(at(0.5, 0.04), at(0.8, 0.9));
+    const { score } = (await map()).panels;
+    assert.ok(Math.abs(score.x - 0.8) < 0.03 && Math.abs(score.y - 0.9) < 0.03, 'Lebensanzeige verschoben');
+    await r.beamer.waitForTimeout(300);
+    await r.shot('editor-anzeigen');
+    await tool('Auswählen');
+
+    const p = await r.phone(LANDSCAPE);
+    await r.startRound();
+    await until(async () => (await p.bar()).includes('♥'), 'Runde läuft');
+    await r.beamer.waitForTimeout(3500);
+    await r.shot('editor-runde');
+    await editor.click('.modes button:has-text("Show")');
+    await editor.waitForTimeout(300);
+    await shot('show');
+    await editor.reload();
+    assert.ok((await map()).elements.length >= 8, 'nach dem Neuladen noch da');
+    await r.close();
+  },
+
   /** Reihum: Schuss mit Controller 1, danach ist das andere Handy dran. */
   async panzer(env) {
     const r = await room(env, 'Panzerschlacht');

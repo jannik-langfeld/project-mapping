@@ -1,7 +1,6 @@
 import type { Vec2 } from '../geometry';
-import { Arena, BOT, RADIUS, type Player } from './arena';
-import { crossing } from './brawl';
-import { yAt } from './level';
+import { Arena, BOT, IDLE, RADIUS, type Player } from './arena';
+import { crossing, isClear, yAt } from './level';
 
 export type ShellId = 'normal' | 'triple' | 'big' | 'bouncy';
 export const SHELLS: Record<ShellId, { name: string; color: string; count: number; radius: number }> = {
@@ -40,6 +39,8 @@ export interface Shell { id: ShellId; x: number; y: number; vx: number; vy: numb
 export class Tanks extends Arena<Tank> {
   readonly id = 'tanks';
   protected withBot = true;
+  /** Reihum gespielt würden Elemente nur stören, hier zählen allein die Flächen. */
+  protected withMachines = false;
   shells: Shell[] = [];
   /** Beschleunigung nach rechts (positiv) oder links. */
   wind = 0;
@@ -47,6 +48,9 @@ export class Tanks extends Arena<Tank> {
   turnTime = 0;
   private stage: 'aim' | 'fly' | 'settle' = 'aim';
   private settle = 0;
+  /** Restliche Fahrzeit des Computers und ob er in diesem Zug schon gefahren ist. */
+  private drive = 0;
+  private moved = false;
   private plan: { angle: number; power: number; dir: 1 | -1; wait: number } | null = null;
 
   protected create(base: Player): Tank {
@@ -82,12 +86,12 @@ export class Tanks extends Arena<Tank> {
     super.spawn(p);
     const r = RADIUS * this.size;
     const spots = this.level.platforms
-      .filter((f) => !f.helper && f.b.x - f.a.x > r * 3)
+      .filter((f) => !f.helper && !f.small && f.b.x - f.a.x > r * 3)
       .flatMap((f) => (f.floor ? [0.1, 0.3, 0.5, 0.7, 0.9] : [0.25, 0.75]).map((k) => {
         const x = f.a.x + (f.b.x - f.a.x) * k;
         return { x, y: yAt(f, x) - r, bonus: f.floor ? 0 : 250 };
       }))
-      .filter((s) => s.x > r && s.x < this.level.width - r && !this.burns(s.x, s.y));
+      .filter((s) => isClear(this.level.solids, s.x, s.y, r * 0.65) && !this.burns(s.x, s.y));
     const others = this.players.filter((q) => q !== p && !q.out);
     const rate = (s: Vec2 & { bonus: number }): number =>
       s.bonus + Math.min(900, ...others.map((q) => Math.hypot(q.x - s.x, q.y - s.y))) + this.random() * 80;
@@ -111,6 +115,9 @@ export class Tanks extends Arena<Tank> {
     this.turnTime = TURN_TIME;
     this.wind = Math.round((this.random() * 2 - 1) * 5) * 36;
     this.plan = null;
+    this.drive = 0;
+    this.moved = false;
+    if (next.token === BOT) next.input = IDLE;
     next.fuel = FUEL * this.size;
     next.charge = null;
     this.emit('turn', next);
@@ -140,6 +147,8 @@ export class Tanks extends Arena<Tank> {
     while (p.stock[ORDER[i]] <= 0);
     p.shell = ORDER[i];
   }
+
+  protected harm(): void {}
 
   protected burn(p: Tank): void {
     this.emit('burn', p);
@@ -222,17 +231,18 @@ export class Tanks extends Arena<Tank> {
     s.y += s.vy * dt;
   }
 
-  /** Kanten halten nur fallende Geschosse auf, damit niemand unter seinem Regal gefangen ist. */
+  /** Feste Möbel halten alles auf, dünne Bretter nur fallende Geschosse. Oben und seitlich darf es aus dem Spielfeld fliegen. */
   private lands(from: Vec2, s: { x: number; y: number; vy: number }): { x: number; y: number; n: Vec2 } | null {
-    if (s.vy <= 0) return null;
-    for (const f of this.level.platforms) {
-      if (f.helper) continue;
-      const t = crossing(from, s, f);
-      if (t === null) continue;
-      const len = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y);
-      return { x: from.x + (s.x - from.x) * t, y: from.y + (s.y - from.y) * t, n: { x: (f.b.y - f.a.y) / len, y: -(f.b.x - f.a.x) / len } };
+    let best: { t: number; a: Vec2; b: Vec2 } | null = null;
+    for (const e of this.level.edges) {
+      if (e.rim || (s.vy <= 0 && !('n' in e))) continue;
+      const t = crossing(from, s, e);
+      if (t !== null && (!best || t < best.t)) best = { t, a: e.a, b: e.b };
     }
-    return null;
+    if (!best) return null;
+    const { t, a, b } = best;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    return { x: from.x + (s.x - from.x) * t, y: from.y + (s.y - from.y) * t, n: { x: (b.y - a.y) / len, y: -(b.x - a.x) / len } };
   }
 
   private fly(s: Shell, dt: number): boolean {
@@ -268,7 +278,7 @@ export class Tanks extends Arena<Tank> {
     for (const p of this.players) {
       if (p.out) continue;
       const d = Math.hypot(p.x - s.x, p.y - s.y);
-      if (d > radius && p !== direct) continue;
+      if (p !== direct && (d > radius || !this.sees(s, p))) continue;
       const n = Math.max(1, d);
       p.vx += ((p.x - s.x) / n) * 380;
       p.vy -= 330;
@@ -282,16 +292,28 @@ export class Tanks extends Arena<Tank> {
   private think(dt: number): void {
     const bot = this.active;
     if (bot?.token !== BOT || !bot.ground) return;
+    if (this.drive > 0) {
+      this.drive -= dt;
+      if (this.drive <= 0) bot.input = IDLE;
+      return;
+    }
     if (!this.plan) {
       const target = this.players.filter((p) => p !== bot && !p.out).sort((a, b) => a.lives - b.lives)[0];
       if (!target) return;
       let best = { angle: 0.8, power: 0.6, dir: bot.dir, miss: Infinity };
-      for (let i = 0; i < 160; i++) {
+      for (let i = 0; i < 240; i++) {
         const dir = (this.random() < 0.85 ? Math.sign(target.x - bot.x) || 1 : bot.dir) as 1 | -1;
         const angle = 0.15 + this.random() * 1.35;
         const power = 0.15 + this.random() * 0.85;
         const miss = this.guess(bot, target, dir, angle, power);
         if (miss < best.miss) best = { angle, power, dir, miss };
+      }
+      // Versperrt ein Möbel jeden Weg, erst ein Stück fahren und neu überlegen.
+      if (best.miss > 130 * this.size && !this.moved) {
+        this.moved = true;
+        this.drive = 0.8 + this.random() * 1.2;
+        bot.input = { ...IDLE, x: this.random() < 0.5 ? -1 : 1 };
+        return;
       }
       this.plan = { angle: best.angle + (this.random() - 0.5) * 0.09, power: Math.min(1, best.power * (1 + (this.random() - 0.5) * 0.1)), dir: best.dir, wait: 0.8 };
     }

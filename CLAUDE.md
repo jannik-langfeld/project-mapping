@@ -10,6 +10,7 @@ Nur lesen, was zur Aufgabe passt.
 | --- | --- | --- |
 | Flächen, Animationen, Bedienfenster, Beamerbild | `docs/show.md` | `src/*.ts` |
 | Spiele, Regeln, neue Spiele | `docs/spiele.md` | `src/game/` |
+| Level-Editor, Elemente, Spielfeld, Fähigkeiten, Anzeigen | `docs/level.md` | `src/game/`, `src/editor.ts` |
 | Handy, Controller, Verbindung, Verzögerung | `docs/handy.md` | `src/net/` |
 | Testen, Bilder ansehen, veröffentlichen | `docs/testen.md` | `test/`, `.github/` |
 | Etwas Neues planen oder eine Entscheidung ändern | `docs/entscheidungen.md` | |

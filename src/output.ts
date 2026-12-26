@@ -1,6 +1,8 @@
 import { GameSession } from './game/session';
 import { drawCross, drawGuide } from './guide';
 import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
+import { drawPanelFrames } from './game/hud';
+import { glows, VIRTUAL_HEIGHT } from './model';
 import { clock, Renderer } from './renderer';
 
 export function startOutput(): void {
@@ -75,18 +77,24 @@ export function startOutput(): void {
     const aspect = canvas.width / canvas.height;
     const game = frame?.game ?? null;
     if (game && session) session.play(game.id);
-    if (game && frame && !session) session = new GameSession(frame.map.surfaces, aspect, game.size, game.id);
+    if (game && frame && !session) session = new GameSession(frame.map, aspect, game.size, game.id);
     if (!game && session) {
       session.close();
       session = null;
     }
-    let visible = frame && !frame.black ? frame.map.surfaces : [];
+    let visible = frame && !frame.black ? frame.map.surfaces.filter(glows) : [];
     // Im Spiel treten die Animationen zurück, damit Figuren und Plattformen gut zu sehen sind.
     if (game) visible = visible.map((s) => ({ ...s, intensity: s.intensity * 0.4 }));
     renderer.draw(visible, aspect, clock());
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     if (!frame) return;
-    if (session && game && !frame.black) session.frame(ctx, frame.map.surfaces, aspect, game.size, seconds, now / 1000);
+    if (session && game && !frame.black) session.frame(ctx, frame.map, aspect, game.size, seconds, now / 1000);
+    if (frame.panels && !frame.black) {
+      ctx.save();
+      ctx.scale(overlay.height / VIRTUAL_HEIGHT, overlay.height / VIRTUAL_HEIGHT);
+      drawPanelFrames(ctx, frame.map.panels, VIRTUAL_HEIGHT * aspect, VIRTUAL_HEIGHT, frame.panels.active, game?.id === 'tanks');
+      ctx.restore();
+    }
     const ratio = devicePixelRatio * 1.5;
     const { guide, pointer } = frame;
     const active = guide && frame.map.surfaces.find((s) => s.id === guide.surface);
