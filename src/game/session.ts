@@ -12,7 +12,7 @@ import { drawQr } from '../net/qr';
 
 export type GameId = 'climb' | 'brawl' | 'tanks';
 type Game = Climb | Brawl | Tanks;
-const create = (id: GameId, level: Level, size: number): Game => 
+const create = (id: GameId, level: Level, size: number): Game =>
   id === 'climb' ? new Climb(level, size) : id === 'brawl' ? new Brawl(level, size) : new Tanks(level, size);
 
 export interface GameStatus {
@@ -72,7 +72,7 @@ export class GameSession {
   }
 
   key(name: string, down: boolean, repeat: boolean): void {
-    if (!!GAME_KEYS.includes(name) || repeat) return;
+    if (!GAME_KEYS.includes(name) || repeat) return;
     if (down) {
       if (!this.game.join(KEYBOARD)) return;
       this.keyInput();
