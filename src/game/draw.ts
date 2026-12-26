@@ -1,5 +1,5 @@
 import { PLAYER_STYLES, RADIUS, type Player } from './arena';
-import { aimDirection, GRENADE_SPEED, HEALTH, WEAPONS, type Brawl, type Fighter } from './brawl';
+import { GRENADE_SPEED, HEALTH, lookDirection, WEAPONS, type Brawl, type Fighter } from './brawl';
 import { STARS_TO_WIN, type Climb } from './climb';
 import type { Level, Zone } from './level';
 import { SHELLS, type Tank, type Tanks } from './tanks';
@@ -209,7 +209,7 @@ function drawHeart(ctx: Ctx, x: number, y: number, r: number, color: string, ful
 /** Waffe in der Hand, zeigt in Zielrichtung. */
 function drawWeapon(ctx: Ctx, p: Fighter, size: number): void {
   const r = RADIUS * size;
-  const aim = aimDirection(p);
+  const aim = lookDirection(p);
   const angle = Math.atan2(aim.y, aim.x);
   const kick = p.cooldown > WEAPONS[p.weapon].cooldown * 0.7 ? -r * 0.25 : 0;
   ctx.save();

@@ -33,6 +33,8 @@ Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
 - **Möbelkrieg:** Handy quer halten. Links ist ein Joystick zum Laufen und Hoch- und Runterzielen, rechts unten springen, darüber schießen. Kisten bringen neue Waffen. Jeder hat drei Leben, allein spielt man gegen den Computer.
 - **Panzerschlacht:** Reihum. Joystick links und rechts fährt, hoch und runter stellt das Rohr. Schießen halten lädt die Kraft auf, loslassen feuert. Der andere Knopf wechselt das Geschoss. Volltreffer kosten zwei von vier Leben, nahe Einschläge eins.
 
+In Möbelkrieg und Panzerschlacht wechselt der Knopf **Steuerung** am Handy zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
+
 Oberkanten von Flächen sind Plattformen, Kreise sind Portale. Rechts lässt sich das je Fläche ändern. Blaue Stufen ergänzt das Spiel selbst, damit alles erreichbar ist.
 
 Das Handy verbindet sich direkt mit dem Beamerfenster. Nur für den ersten Kontakt vermittelt der öffentliche Dienst von [PeerJS](https://peerjs.com).

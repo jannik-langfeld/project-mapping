@@ -14,6 +14,10 @@ export interface PhoneInput {
   /** Schießknopf gehalten und Zahl der bisherigen Schüsse. */
   f: 0 | 1;
   s: number;
+  /** Zielrichtung frei in alle Richtungen, 0 ohne Zielen. Nur Controller 2 und 3. */
+  d: [number, number] | 0;
+  /** Benutzter Controller. */
+  k: ControllerId;
   /** Zuletzt gemessene Laufzeit hin und zurück in Millisekunden. */
   r: number;
 }
@@ -23,10 +27,12 @@ export type FromPhone = PhoneInput | PhonePing | PhoneAction;
 
 export type ToPhone =
   | { t: 'pong'; at: number }
-  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean }
+  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean }
   | { t: 'full' }
   | { t: 'buzz'; ms: number };
 
+/** 1: ein Joystick und Knöpfe, 2: zwei Joysticks, 3: Kippen zum Laufen. */
+export type ControllerId = 1 | 2 | 3;
 /** Aufteilung auf dem Handy: hochkant mit Wischen oder quer mit Joystick und Schießknopf. */
 export type Pad = 'jump' | 'shoot';
 export type Phase = 'lobby' | 'countdown' | 'play' | 'won';
@@ -38,6 +44,14 @@ export const INPUT_CHANNEL = { negotiated: true, id: 77, ordered: false, maxRetr
 
 const clean = (v: unknown, lo: number, hi: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0;
+
+/** Richtung auf Länge 1; zu kurze oder kaputte Angaben zählen als kein Zielen. */
+const direction = (v: unknown): [number, number] | 0 => {
+  if (!Array.isArray(v)) return 0;
+  const [x, y] = [clean(v[0], -1, 1), clean(v[1], -1, 1)];
+  const n = Math.hypot(x, y);
+  return n < 0.1 ? 0 : [x / n, y / n];
+};
 
 /** Nimmt nur gültige Nachrichten an; was vom Handy kommt, ist fremder Inhalt. */
 export function readPhone(raw: unknown): FromPhone | null {
@@ -60,6 +74,8 @@ export function readPhone(raw: unknown): FromPhone | null {
     a: clean(m.a, -1, 1),
     s: clean(m.s, 0, Number.MAX_SAFE_INTEGER),
     f: m.f ? 1 : 0,
+    d: direction(m.d),
+    k: m.k === 2 || m.k === 3 ? m.k : 1,
     r: clean(m.r, 0, 9999),
   };
 }

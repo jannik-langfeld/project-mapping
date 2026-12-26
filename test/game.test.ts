@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BOT, IDLE, MAX_PLAYERS, RADIUS, type Arena, type Player } from '../src/game/arena';
-import { aimDirection, Brawl, crossing, HEALTH, LIVES, type WeaponId } from '../src/game/brawl';
+import { aimDirection, Brawl, lookDirection, crossing, HEALTH, LIVES, type WeaponId } from '../src/game/brawl';
 import { Climb, STARS_TO_WIN } from '../src/game/climb';
 import { buildLevel, JUMP_HEIGHT, JUMP_REACH, topEdges, type Level } from '../src/game/level';
 import { Tanks, TANK_LIVES, TURN_TIME, type Tank } from '../src/game/tanks';
 import { createSurface, type Role, type Surface } from '../src/model';
+import { leanOf, Lift } from '../src/net/pads';
 import { readPhone } from '../src/net/protocol';
 
 const box = (x: number, y: number, w: number, h: number, role: Role = 'platform'): Surface => ({
@@ -185,6 +186,29 @@ describe('Möbelkrieg', () => {
     expect(g.events.filter((e) => e.type === 'shot').length).toBeGreaterThanOrEqual(3);
   });
 
+  it('zielt mit dem zweiten Joystick frei, auch entgegen der Laufrichtung', () => {
+    const { g } = duel();
+    const p = g.players[0];
+    p.x = 960;
+    g.input('a', { ...IDLE, x: 1, dir: { x: -0.6, y: -0.8 }, controller: 2 });
+    run(g, 0.4);
+    expect(p.x).toBeGreaterThan(1000);
+    expect(p.dir).toBe(-1);
+    expect(lookDirection(p).x).toBeCloseTo(-0.6, 2);
+    expect(lookDirection(p).y).toBeCloseTo(-0.8, 2);
+  });
+
+  it('gleitet mit den neuen Controllern zum Ziel, statt zu springen', () => {
+    const { g } = duel();
+    const p = g.players[0];
+    g.input('a', { ...IDLE, aim: -1, controller: 2 });
+    g.update(1 / 60);
+    expect(p.look).toBeLessThan(-0.3);
+    expect(p.look).toBeGreaterThan(-1.2);
+    run(g, 0.2);
+    expect(p.look).toBeCloseTo(-Math.PI / 2, 1);
+  });
+
   it('kostet Leben und endet mit dem letzten Überlebenden', () => {
     const { g } = duel();
     const b = g.players[1];
@@ -319,6 +343,18 @@ describe('Panzerschlacht', () => {
     expect(g.players[0].lives === 0 || g.phase === 'lobby').toBe(true);
   });
 
+  it('stellt das Rohr mit freiem Zielen stufenlos und lässt es danach stehen', () => {
+    const g = battle();
+    const a = g.players[0];
+    g.input('a', { ...IDLE, dir: { x: -0.6, y: -0.8 }, controller: 2 });
+    run(g, 0.6);
+    expect(a.dir).toBe(-1);
+    expect(a.angle).toBeCloseTo(Math.atan2(0.8, 0.6), 2);
+    g.input('a', { ...IDLE, controller: 2 });
+    run(g, 0.5);
+    expect(a.angle).toBeCloseTo(Math.atan2(0.8, 0.6), 2);
+  });
+
   it('wechselt nur zu Geschossen, die noch da sind', () => {
     const g = battle();
     const a = g.players[0];
@@ -329,9 +365,32 @@ describe('Panzerschlacht', () => {
   });
 });
 
+describe('Neue Controller', () => {
+  it('springt beim Hochschieben von überall und braucht dann nur ein kleines Stück zurück', () => {
+    const lift = new Lift(24);
+    lift.begin(200);
+    expect(lift.move(190)).toBe(false);
+    expect(lift.move(260)).toBe(false);
+    expect(lift.move(235)).toBe(true);
+    expect(lift.move(200)).toBe(false);
+    expect(lift.up).toBe(true);
+    lift.move(212);
+    expect(lift.up).toBe(false);
+    expect(lift.move(186)).toBe(true);
+  });
+
+  it('läuft beim Kippen in beiden Querlagen in die richtige Richtung', () => {
+    // Oben am Handy zeigt nach links; geht diese Seite hoch, kippt das Handy nach rechts.
+    expect(leanOf(20, false)).toBeCloseTo(20);
+    expect(leanOf(-20, true)).toBeCloseTo(20);
+    // Aufrecht gehalten melden manche Handys beta jenseits von 90 Grad.
+    expect(leanOf(170, false)).toBeCloseTo(10);
+  });
+});
+
 describe('Nachrichten vom Handy', () => {
   it('begrenzt Werte und verwirft Unsinn', () => {
-    expect(readPhone('{"t":"in","n":3,"x":99,"j":1,"c":2,"a":-9,"s":1,"r":8}')).toEqual({ t: 'in', n: 3, x: 1, j: 1, c: 2, a: -1, s: 1, f: 0, r: 8 });
+    expect(readPhone('{"t":"in","n":3,"x":99,"j":1,"c":2,"a":-9,"s":1,"r":8}')).toEqual({ t: 'in', n: 3, x: 1, j: 1, c: 2, a: -1, s: 1, f: 0, d: 0, k: 1, r: 8 });
     for (const bad of ['', 'null', '[]', '{"t":"böse"}', '{']) expect(readPhone(bad)).toBeNull();
   });
 });

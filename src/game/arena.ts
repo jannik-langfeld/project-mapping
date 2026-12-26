@@ -1,5 +1,5 @@
-import { contains } from '../geometry';
-import type { Phase } from '../net/protocol';
+import { contains, type Vec2 } from '../geometry';
+import type { ControllerId, Phase } from '../net/protocol';
 import { yAt, type Level, type Platform } from './level';
 
 export const PLAYER_STYLES = [
@@ -51,10 +51,13 @@ export interface Controls {
   jumps: number;
   /** Zielen nach oben (-1) bis unten (1). */
   aim: number;
+  /** Freie Zielrichtung mit Länge 1; geht vor `aim`. */
+  dir: Vec2 | null;
+  controller: ControllerId;
   trigger: boolean;
   shots: number;
 }
-export const IDLE: Controls = { x: 0, jump: false, jumps: -1, aim: 0, trigger: false, shots: -1 };
+export const IDLE: Controls = { x: 0, jump: false, jumps: -1, aim: 0, dir: null, controller: 1, trigger: false, shots: -1 };
 
 export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn';
 export interface GameEvent<P extends Player = Player> { type: Effect; x: number; y: number; player: P }

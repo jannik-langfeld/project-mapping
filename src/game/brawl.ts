@@ -34,14 +34,30 @@ export interface Fighter extends Player {
   shield: number;
   hook: { x: number; y: number; time: number } | null;
   wantsShot: number;
+  /** Geglättete Zielrichtung, mit der gezeichnet und geschossen wird. */
+  look: number;
 }
 
 export const GRENADE_SPEED = 1050;
 
 /** Zielrichtung: waagerecht in Blickrichtung, mit dem Joystick stufenlos bis ganz nach oben oder unten. */
 export function aimDirection(p: Fighter): Vec2 {
+  if (p.input.dir) return p.input.dir;
   const angle = (p.input.aim * Math.PI) / 2;
   return { x: Math.cos(angle) * p.dir, y: Math.sin(angle) };
+}
+
+export const lookDirection = (p: Fighter): Vec2 => ({ x: Math.cos(p.look) * p.dir, y: Math.sin(p.look) });
+
+/** Füllt die Lücken zwischen zwei Nachrichten vom Handy, damit die Waffe gleitet statt zu springen. */
+function moveLook(p: Fighter, dt: number): void {
+  const target = aimDirection(p);
+  if (p.input.dir && Math.abs(target.x) > 0.05) {
+    const facing = target.x > 0 ? 1 : -1;
+    p.dir = facing;
+  }
+  const angle = Math.atan2(target.y, Math.max(0, target.x * p.dir));
+  p.look = p.input.controller === 1 ? angle : p.look + (angle - p.look) * (1 - Math.exp(-dt / 0.025));
 }
 
 export interface Shot {
@@ -82,7 +98,7 @@ export class Brawl extends Arena<Fighter> {
   protected create(base: Player): Fighter {
     return {
       ...base, hp: HEALTH, lives: this.phase === 'lobby' ? LIVES : 0, out: this.phase !== 'lobby',
-      weapon: 'blaster', ammo: Infinity, cooldown: 0, respawn: 0, shield: 1.5, hook: null, wantsShot: 0,
+      weapon: 'blaster', ammo: Infinity, cooldown: 0, respawn: 0, shield: 1.5, hook: null, wantsShot: 0, look: 0,
     };
   }
 
@@ -127,7 +143,7 @@ export class Brawl extends Arena<Fighter> {
 
   /** Hilft auf dem Handy: Zielt man fast auf einen Gegner, trifft man ihn auch. */
   private direction(p: Fighter): Vec2 {
-    const dir = aimDirection(p);
+    const dir = lookDirection(p);
     const near = this.targets(p)
       .map((q) => ({ dx: q.x - p.x, dy: q.y - p.y, d: distance(p, q) }))
       .filter((q) => q.d > 1 && q.d < 1100 && (q.dx * dir.x + q.dy * dir.y) / q.d > 0.985)
@@ -275,6 +291,7 @@ export class Brawl extends Arena<Fighter> {
       p.cooldown = Math.max(0, p.cooldown - dt);
       p.shield = Math.max(0, p.shield - dt);
       p.wantsShot = Math.max(0, p.wantsShot - dt);
+      moveLook(p, dt);
       const ready = !p.out && !p.hook && p.cooldown === 0 && p.stunned === 0 && this.phase !== 'countdown' && this.phase !== 'won';
       if (ready && (p.input.trigger || p.wantsShot > 0)) this.shoot(p);
       if (!p.out || (p.lives <= 0 && this.phase !== 'lobby')) continue;
@@ -399,7 +416,7 @@ export class Brawl extends Arena<Fighter> {
     bot.input = old;
     this.input(BOT, {
       x: shoot ? Math.sign(enemy.x - bot.x) * 0.5 : x, jump: true, jumps: old.jumps + Number(jump), trigger: false, shots: old.shots + Number(shoot),
-      aim: Math.max(-1, Math.min(1, angle / (Math.PI / 2))),
+      dir: null, controller: 1, aim: Math.max(-1, Math.min(1, angle / (Math.PI / 2))),
     });
   }
 }

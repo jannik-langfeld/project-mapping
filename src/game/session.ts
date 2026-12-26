@@ -48,7 +48,7 @@ export class GameSession {
       },
       input: (token, m) => {
         this.game.input(token, {
-          x: m.x, jump: m.j === 1, jumps: m.c, aim: m.a, trigger: m.f === 1, shots: m.s,
+          x: m.x, jump: m.j === 1, jumps: m.c, aim: m.a, dir: m.d ? { x: m.d[0], y: m.d[1] } : null, controller: m.k, trigger: m.f === 1, shots: m.s,
         });
         const p = this.game.players.find((q) => q.token === token);
         if (p) p.rtt = m.r;
@@ -88,6 +88,7 @@ export class GameSession {
   private keyInput(): void {
     const x = Number(this.keys.has('ArrowRight')) - Number(this.keys.has('ArrowLeft'));
     this.game.input(KEYBOARD, {
+      dir: null, controller: 1,
       x, jump: this.keys.has('ArrowUp') || this.keys.has(' '), jumps: this.keyJumps,
       aim: Number(this.keys.has('ArrowDown')) - Number(this.keys.has('w') || (this.game.id === 'tanks' && this.keys.has('ArrowUp'))), trigger: this.keys.has('x'), shots: this.keyShots,
     });
@@ -164,7 +165,7 @@ export class GameSession {
       const { game } = this;
       const waiting = phase !== 'lobby' && phase !== 'won' && (p.out || (game.id === 'tanks' && phase === 'play' && game.active !== p));
       const message: ToPhone = { t: 'you', name: style.name, color: style.color, score: p.score, phase, text: words, pad: game.id === 'climb' ? 'jump' : 'shoot',
-        labels: game.id === 'tanks' ? ['Halten zum Schießen', `Geschoss: ${SHELLS[(p as Tank).shell].name}`] : ['Schießen', 'Springen'], wait: waiting };
+        labels: game.id === 'tanks' ? ['Halten zum Schießen', `Geschoss: ${SHELLS[(p as Tank).shell].name}`] : ['Schießen', 'Springen'], wait: waiting, tank: game.id === 'tanks' };
       const now = JSON.stringify(message);
       if (this.told.get(p.token) === now) continue;
       this.told.set(p.token, now);

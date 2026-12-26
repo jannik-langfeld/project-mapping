@@ -196,7 +196,15 @@ export class Tanks extends Arena<Tank> {
   private handle(p: Tank, dt: number): void {
     if (!this.aiming(p) || p.token === BOT) return;
     if (p.ground) p.fuel = Math.max(0, p.fuel - Math.abs(p.vx) * dt);
-    p.angle = Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, p.angle - p.input.aim * Math.abs(p.input.aim) * 1.1 * dt));
+    const { dir, aim, controller } = p.input;
+    let target: number | null = null;
+    if (dir) {
+      if (Math.abs(dir.x) > 0.05) p.dir = dir.x > 0 ? 1 : -1;
+      target = Math.atan2(-dir.y, Math.abs(dir.x));
+    }
+    const next = target !== null ? p.angle + (target - p.angle) * (1 - Math.exp(-dt / 0.06))
+      : controller === 1 ? p.angle - aim * Math.abs(aim) * 1.1 * dt : p.angle;
+    p.angle = Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, next));
     if (p.input.trigger) {
       p.charge = Math.min(1, (p.charge ?? 0) + dt / CHARGE_TIME);
     } else if (p.charge !== null) {

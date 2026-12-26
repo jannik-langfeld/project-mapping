@@ -1,6 +1,7 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { el } from '../dom';
-import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, type FromPhone, type ToPhone } from './protocol';
+import { createDeck, isTurned } from './pads';
+import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, type ControllerId, type FromPhone, type ToPhone } from './protocol';
 
 /** Tote Zone in der Mitte, danach von 0 bis 1 gleichmäßig ansteigend. */
 const axis = (v: number, dead: number): number => (Math.abs(v) < dead ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - dead) / (0.92 - dead)));
@@ -20,8 +21,10 @@ export function startPhone(code: string): void {
   const thumb = el('div', { className: 'thumb' });
   const move = el('div', { className: 'pad move' }, el('span', { textContent: '◀' }), thumb, el('span', { textContent: '▶' }));
   const jump = el('div', { className: 'pad jump' }, 'Springen');
+  const change = el('button', { className: 'change', title: 'Steuerung wechseln' });
+  const menu = el('div', { className: 'menu', hidden: true });
   const shoot = el('div', { className: 'pad shoot' }, 'Schießen');
-  document.body.append(el('div', { className: 'bar' }, name, info, delay, start), move, el('div', { className: 'right-side' }, shoot, jump));
+  document.body.append(el('div', { className: 'bar' }, name, info, delay, start, change), move, el('div', { className: 'right-side' }, shoot, jump));
 
   let conn: DataConnection | null = null;
   let fast: RTCDataChannel | null = null;
@@ -37,13 +40,16 @@ export function startPhone(code: string): void {
   let trigger: 0 | 1 = 0;
   let shots = 0;
   let shooter = false;
+  let dir: [number, number] | 0 = 0;
+  const saved = Number(localStorage.getItem('controller'));
+  let controller: ControllerId = saved === 2 || saved === 3 ? saved : 1;
   let rtt = 0;
 
   const post = (m: FromPhone): void => {
     if (fast?.readyState === 'open') fast.send(JSON.stringify(m));
     else if (conn?.open) conn.send(JSON.stringify(m));
   };
-  const send = (): void => post({ t: 'in', n: ++n, x, j: held, c: jumps, a: aim, f: trigger, s: shots, r: Math.round(rtt) });
+  const send = (): void => post({ t: 'in', n: ++n, x, j: held, c: jumps, a: aim, f: trigger, s: shots, d: dir, k: shooter ? controller : 1, r: Math.round(rtt) });
 
   const receive = (raw: unknown): void => {
     const m = JSON.parse(String(raw)) as ToPhone;
@@ -59,6 +65,7 @@ export function startPhone(code: string): void {
       shoot.textContent = m.labels[0];
       jump.textContent = m.labels[1];
       document.body.classList.toggle('wait', m.wait);
+      deck.update(m);
       if (shooter !== (m.pad === 'shoot')) {
         shooter = m.pad === 'shoot';
         document.body.classList.toggle('shooter', shooter);
@@ -67,6 +74,8 @@ export function startPhone(code: string): void {
       document.body.style.setProperty('--player', m.color);
     } else if (m.t === 'buzz') {
       navigator.vibrate?.(m.ms);
+      // Das iPhone kann im Browser nicht vibrieren, dort blitzt der Rand auf.
+      document.body.animate({ boxShadow: ['inset 0 0 60px 12px var(--player)', 'inset 0 0 0 0 transparent'] }, 120 + m.ms);
     } else {
       full = true;
       name.textContent = 'Alle Plätze sind belegt';
@@ -110,6 +119,54 @@ export function startPhone(code: string): void {
     });
   }
 
+  // ---------- Controller 2 und 3 ----------
+  let planned = 0;
+  /** Höchstens alle 8 ms senden, aber den letzten Stand nie liegen lassen. */
+  const soon = (): void => {
+    if (planned) return;
+    planned = window.setTimeout(() => { planned = 0; }, 8);
+    send();
+    changedSince = false;
+  };
+  let changedSince = false;
+  setInterval(() => { if (changedSince && !planned) soon(); }, 8);
+  const deck = createDeck({
+    set(change) {
+      const urgent = (change.trigger ?? trigger) !== trigger || (change.held ?? held) !== held;
+      x = change.x ?? x;
+      dir = change.dir ?? dir;
+      held = change.held ?? held;
+      trigger = change.trigger ?? trigger;
+      changedSince = true;
+      if (urgent) send();
+      else soon();
+    },
+    jump() { jumps++; held = 1; navigator.vibrate?.(12); send(); },
+    shoot() { shots++; trigger = 1; send(); },
+  });
+  document.body.append(deck.node, menu);
+
+  const CONTROLLERS: { id: ControllerId; name: string; text: string }[] = [
+    { id: 1, name: 'Klassisch', text: 'Links ein Joystick, rechts Knöpfe zum Schießen und Springen.' },
+    { id: 2, name: 'Zwei Joysticks', text: 'Links laufen und hoch zum Springen. Rechts zielen, weit außen schießt.' },
+    { id: 3, name: 'Kippen', text: 'Handy nach links und rechts kippen läuft. Linker Daumen springt, rechter zielt und schießt.' },
+  ];
+  const useController = (id: ControllerId): void => {
+    deck.release();
+    rest();
+    controller = id;
+    localStorage.setItem('controller', String(id));
+    change.textContent = `Steuerung ${id}`;
+    document.body.classList.toggle('c2', id === 2);
+    document.body.classList.toggle('c3', id === 3);
+    [...menu.children].forEach((b, i) => b.classList.toggle('on', CONTROLLERS[i].id === id));
+    deck.show(id);
+  };
+  menu.append(...CONTROLLERS.map((c) => el('button', {
+    onclick: () => { menu.hidden = true; useController(c.id); deck.chosen(c.id); },
+  }, el('b', { textContent: String(c.id) }), el('strong', { textContent: c.name }), el('span', { textContent: c.text }))));
+  change.onclick = () => { deck.release(); rest(); menu.hidden = !menu.hidden; };
+
   // ---------- Eingabe ----------
   let moveId: number | null = null;
   const steer = (e: PointerEvent): void => {
@@ -125,7 +182,7 @@ export function startPhone(code: string): void {
   const REACH = 58;
   let origin = { x: 0, y: 0 };
   // Hochkant gehalten ist die Shooter-Seite um 90 Grad gedreht, damit sie auch bei gesperrter Drehung quer passt.
-  const turned = (): boolean => shooter && innerHeight > innerWidth;
+  const turned = (): boolean => shooter && isTurned();
   const stick = (e: PointerEvent): void => {
     const sx = e.clientX - origin.x;
     const sy = e.clientY - origin.y;
@@ -155,6 +212,7 @@ export function startPhone(code: string): void {
     moveId = null;
     x = 0;
     aim = 0;
+    dir = 0;
     held = 0;
     trigger = 0;
     thumb.removeAttribute('style');
@@ -224,6 +282,7 @@ export function startPhone(code: string): void {
     lock = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null;
   };
   document.addEventListener('visibilitychange', () => {
+    deck.release();
     rest();
     void awake();
   });
@@ -235,5 +294,6 @@ export function startPhone(code: string): void {
     post({ t: 'ping', at: performance.now() });
     if (conn?.open && performance.now() - heard > 5000) { conn.close(); lost('Verbindung verloren'); }
   }, 500);
+  useController(controller);
   connect();
 }
