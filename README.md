@@ -21,7 +21,17 @@ Projection Mapping für zuhause: Flächen im Raum markieren und mit dem Beamer a
 | Entf | löschen |
 | B | Beamerbild schwarz |
 
-Räume speichert der Browser automatisch. **Als Datei sichern** legt eine Kopie an.
+Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
+
+## Spielen
+
+1. Oben auf **Spiel** umschalten und **Beamer starten**.
+2. QR-Code mit dem Handy scannen, bis zu vier Leute im selben WLAN.
+3. Links laufen, rechts oder mit Wischen nach oben springen. Wer zuerst fünf Sterne holt, gewinnt.
+
+Oberkanten von Flächen sind Plattformen, Kreise sind Portale. Rechts lässt sich das je Fläche ändern. Blaue Stufen ergänzt das Spiel selbst, damit alles erreichbar ist.
+
+Das Handy verbindet sich direkt mit dem Beamerfenster. Nur für den ersten Kontakt vermittelt der öffentliche Dienst von [PeerJS](https://peerjs.com).
 
 ## Entwicklung
 
@@ -31,5 +41,7 @@ npm run dev
 npm test
 npm run build   # dist/index.html, eine einzelne Datei, läuft auch per Doppelklick
 ```
+
+Handys lokal testen: `npx peerjs --host 127.0.0.1 --port 9000 --path /` starten und die Seite mit `?broker=127.0.0.1:9000` öffnen.
 
 Neue Animationen kommen als Eintrag in `src/effects.ts` dazu.

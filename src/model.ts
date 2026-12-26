@@ -2,6 +2,15 @@ import { apply, bounds, distance, invert, isConvex, squareToQuad, type Mat3, typ
 import { EFFECTS, effectById } from './effects';
 
 export type SurfaceKind = 'quad' | 'ellipse' | 'polygon';
+/** Bedeutung der Fläche im Spiel. */
+export type Role = 'platform' | 'portal' | 'lava' | 'deco';
+export const ROLES: { id: Role; name: string }[] = [
+  { id: 'platform', name: 'Plattform zum Draufspringen' },
+  { id: 'portal', name: 'Portal zum nächsten Portal' },
+  { id: 'lava', name: 'Lava, zurück zum Start' },
+  { id: 'deco', name: 'Nur Deko' },
+];
+const defaultRole = (kind: SurfaceKind): Role => (kind === 'ellipse' ? 'portal' : 'platform');
 
 export interface Look {
   effect: string;
@@ -17,6 +26,7 @@ export interface Surface extends Look {
   id: string;
   name: string;
   kind: SurfaceKind;
+  role: Role;
   points: Vec2[];
   visible: boolean;
   seed: number;
@@ -52,6 +62,7 @@ export function createSurface(kind: SurfaceKind, points: Vec2[], existing: Surfa
     id: newId(),
     name: `${base} ${n}`,
     kind,
+    role: defaultRole(kind),
     points,
     visible: true,
     seed: Math.random() * 100,
@@ -122,6 +133,7 @@ export function parseMap(data: unknown): RoomMap {
         id: newId(),
         name: String(s.name ?? 'Fläche').slice(0, 60),
         kind,
+        role: ROLES.some((r) => r.id === s.role) ? s.role! : defaultRole(kind),
         points,
         visible: s.visible !== false,
         seed: num(s.seed, 0, 100, 0),

@@ -1,3 +1,4 @@
+import { GameSession } from './game/session';
 import { drawCross, drawGuide } from './guide';
 import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
 import { clock, Renderer } from './renderer';
@@ -9,13 +10,15 @@ export function startOutput(): void {
   const overlay = document.createElement('canvas');
   const hint = document.createElement('div');
   hint.className = 'output-hint';
-  hint.innerHTML = '<strong>Fenster auf den Beamer ziehen, dann hier klicken</strong><span>Klick startet das Vollbild, Esc beendet es.</span>';
+  hint.innerHTML = '<strong>Fenster auf den Beamer ziehen und hier klicken</strong><span>startet das Vollbild, Esc beendet es</span>';
   document.body.append(canvas, overlay, hint);
 
   const renderer = new Renderer(canvas);
   const ctx = overlay.getContext('2d')!;
   const editor = window.opener as Window | null;
   let frame: Frame | null = null;
+  let session: GameSession | null = null;
+  let last = performance.now();
   let wakeLock: WakeLockSentinel | null = null;
 
   const hello = (): void => {
@@ -24,6 +27,7 @@ export function startOutput(): void {
       width: innerWidth,
       height: innerHeight,
       fullscreen: isFullscreen(),
+      game: session?.status() ?? null,
     };
     editor?.postMessage(message, targetOrigin);
   };
@@ -46,8 +50,10 @@ export function startOutput(): void {
   };
 
   addEventListener('message', (e: MessageEvent<ToOutput>) => {
-    if (e.source !== editor || !sameOrigin(e.origin) || e.data?.type !== 'frame') return;
-    frame = e.data.frame;
+    if (e.source !== editor || !sameOrigin(e.origin) || !e.data) return;
+    if (e.data.type === 'frame') frame = e.data.frame;
+    else if (e.data.type === 'start') session?.start();
+    else if (e.data.type === 'key') session?.key(e.data.key, e.data.down, false);
   });
   addEventListener('resize', resize);
   document.addEventListener('fullscreenchange', resize);
@@ -56,16 +62,30 @@ export function startOutput(): void {
     if (!isFullscreen()) document.documentElement.requestFullscreen().catch(() => undefined);
     void keepAwake();
   });
-  setInterval(hello, 1000);
+  setInterval(hello, 500);
+  addEventListener('pagehide', () => session?.close());
   resize();
   void keepAwake();
 
   const loop = (): void => {
     requestAnimationFrame(loop);
-    const visible = frame && !frame.black ? frame.map.surfaces : [];
-    renderer.draw(visible, canvas.width / canvas.height, clock());
+    const now = performance.now();
+    const seconds = (now - last) / 1000;
+    last = now;
+    const aspect = canvas.width / canvas.height;
+    const game = frame?.game ?? null;
+    if (game && frame && !session) session = new GameSession(frame.map.surfaces, aspect, game.size);
+    if (!game && session) {
+      session.close();
+      session = null;
+    }
+    let visible = frame && !frame.black ? frame.map.surfaces : [];
+    // Im Spiel treten die Animationen zurück, damit Figuren und Plattformen gut zu sehen sind.
+    if (game) visible = visible.map((s) => ({ ...s, intensity: s.intensity * 0.4 }));
+    renderer.draw(visible, aspect, clock());
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     if (!frame) return;
+    if (session && game && !frame.black) session.frame(ctx, frame.map.surfaces, aspect, game.size, seconds, now / 1000);
     const ratio = devicePixelRatio * 1.5;
     const { guide, pointer } = frame;
     const active = guide && frame.map.surfaces.find((s) => s.id === guide.surface);

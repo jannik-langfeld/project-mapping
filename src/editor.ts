@@ -1,12 +1,16 @@
 import { el } from './dom';
 import { EFFECTS, MOODS, type Mood } from './effects';
 import { contains, distance, type Vec2 } from './geometry';
+import { drawLevel } from './game/draw';
+import { buildLevel, type Level } from './game/level';
+import type { GameStatus } from './game/session';
 import { drawGuide } from './guide';
-import { sameOrigin, targetOrigin, type Frame, type ToEditor } from './link';
+import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
 import {
-  createSurface, emptyMap, lookFor, MAX_POINTS, newId, parseMap, shapeOf, VIRTUAL_HEIGHT,
-  type Look, type Surface, type SurfaceKind,
+  createSurface, emptyMap, lookFor, MAX_POINTS, newId, parseMap, ROLES, shapeOf, VIRTUAL_HEIGHT,
+  type Look, type Role, type Surface, type SurfaceKind,
 } from './model';
+import { drawQr } from './net/qr';
 import { clock, Renderer } from './renderer';
 import { Store } from './store';
 
@@ -35,6 +39,9 @@ export function startEditor(): void {
   let hover: Vec2 | null = null;
   let black = false;
   let showGuide = true;
+  let mode: 'show' | 'game' = 'show';
+  let figure = 1;
+  let game: GameStatus | null = null;
   let output: Window | null = null;
   let outputSeen = 0;
   let outputFullscreen = false;
@@ -59,13 +66,16 @@ export function startEditor(): void {
   const button = (textContent: string, title: string, onclick: () => void): HTMLButtonElement =>
     el('button', { textContent, title, onclick });
 
+  const modes = el('div', { className: 'modes' }, button('Show', 'Animationen auf Flächen zeigen', () => setMode('show')), button('Spiel', 'Auf deinen Flächen spielen', () => setMode('game')));
+
   const header = el(
     'header', {},
+    modes,
     rooms, roomName,
     button('Neu', 'Neuen, leeren Raum anlegen', () => { store.add(emptyMap(`Raum ${store.maps.length + 1}`)); switched(); }),
     button('Löschen', 'Diesen Raum löschen', removeRoom),
-    button('Als Datei sichern', 'Raum als Datei herunterladen', exportRoom),
-    button('Datei öffnen', 'Gesicherten Raum laden', () => file.click()),
+    button('Sichern', 'Raum als Datei herunterladen', exportRoom),
+    button('Öffnen', 'Gesicherten Raum laden', () => file.click()),
     file,
     el('span', { className: 'gap' }),
     undoButton, redoButton,
@@ -97,16 +107,82 @@ export function startEditor(): void {
 
   const effects = el('div', { className: 'effects' });
   const controls = el('div', { className: 'controls' });
+  const qr = el('canvas', { width: 480, height: 480, className: 'qr' });
+  const gameHint = el('p', { className: 'none' });
+  const players = el('ul', { className: 'players' });
+  const startRound = el('button', { className: 'primary', textContent: 'Runde starten', onclick: () => tell({ type: 'start' }) });
+  const figureSize = el('input', { type: 'range', min: '0.5', max: '2', step: '0.05' });
+  figureSize.value = '1';
+  figureSize.oninput = () => { figure = Number(figureSize.value); };
+  const roles = el('div', { className: 'controls' });
+  const gamePanel = el(
+    'div', { className: 'game-panel controls' },
+    el('h2', { textContent: 'Regalklettern' }),
+    el('p', { className: 'none', textContent: 'Wer zuerst fünf Sterne holt, gewinnt. Spring anderen auf den Kopf, um sie kurz zu bremsen.' }),
+    qr, gameHint, players, startRound,
+    el('label', { title: 'Kleiner für enge Regale, größer für eine leere Wand' }, 'Größe der Figuren', figureSize),
+    roles,
+  );
   document.body.className = 'editor';
   document.body.append(
     header,
     el('aside', { className: 'left' }, el('h2', { textContent: 'Fläche zeichnen' }), toolbar, el('h2', { textContent: 'Flächen' }), list, el('h2', { textContent: 'Stimmung für alle' }), moods),
     main,
-    el('aside', { className: 'right' }, controls, el('h2', { textContent: 'Animationen' }), effects),
+    el('aside', { className: 'right' }, el('div', { className: 'show-panel' }, controls, el('h2', { textContent: 'Animationen' }), effects), gamePanel),
   );
 
   const renderer = new Renderer(canvas);
   const ctx = overlay.getContext('2d')!;
+
+  // ---------- Spielemodus ----------
+  function tell(message: ToOutput): void {
+    if (output && !output.closed) output.postMessage(message, targetOrigin);
+  }
+
+  function setMode(next: 'show' | 'game'): void {
+    mode = next;
+    game = null;
+    document.body.classList.toggle('playing', mode === 'game');
+    [...modes.children].forEach((b, i) => b.classList.toggle('on', (i === 0) === (mode === 'show')));
+    refresh();
+    refreshGame();
+  }
+
+  function refreshRoles(): void {
+    const s = active();
+    if (!s) {
+      roles.replaceChildren(el('h2', { textContent: 'Bedeutung im Spiel' }), el('p', { className: 'none', textContent: 'Wähle eine Fläche aus. Blaue Stufen ergänzt das Spiel selbst, damit alles erreichbar ist.' }));
+      return;
+    }
+    const choice = el('select', {}, ...ROLES.map((r) => el('option', { value: r.id, textContent: r.name })));
+    choice.value = s.role;
+    choice.onchange = () => { s.role = choice.value as Role; changed(); refreshRoles(); };
+    const lonely = s.role === 'portal' && surfaces().filter((o) => o.role === 'portal' && o.visible).length < 2;
+    roles.replaceChildren(
+      el('h2', { textContent: 'Bedeutung im Spiel' }),
+      el('label', {}, s.name, choice),
+      ...(lonely ? [el('p', { className: 'none', textContent: 'Portale brauchen ein zweites Portal.' })] : []),
+    );
+  }
+
+  let shownGame = '';
+  function refreshGame(): void {
+    const open = output !== null && !output.closed;
+    const key = JSON.stringify([open, game]);
+    if (key === shownGame) return;
+    shownGame = key;
+    qr.hidden = !game?.ready;
+    if (game?.ready) drawQr(qr.getContext('2d')!, game.url, 0, 0, qr.width);
+    gameHint.textContent = !open ? 'Klicke auf „Beamer starten“, dann erscheint hier der QR-Code.'
+      : !game?.ready ? game?.error || 'Verbindung wird aufgebaut …'
+      : 'Mit dem Handy scannen. Alle müssen im selben WLAN sein. Pfeiltasten und Leertaste gehen auch.';
+    players.replaceChildren(...(game?.players ?? []).map((p) => {
+      const dot = el('span', { className: 'dot' });
+      dot.style.background = p.color;
+      return el('li', {}, dot, el('span', { className: 'name', textContent: p.name }), p.keyboard ? 'Tastatur' : p.rtt ? `${Math.round(p.rtt / 2)} ms` : '…');
+    }));
+    startRound.disabled = !game?.players.length || game.phase !== 'lobby';
+  }
 
   // ---------- Zustand ----------
   function changed(): void {
@@ -255,6 +331,7 @@ export function startEditor(): void {
     list.replaceChildren(...[...surfaces()].reverse().map(surfaceRow));
     if (!surfaces().length) list.append(el('li', { className: 'none', textContent: 'Noch keine' }));
     refreshControls();
+    refreshRoles();
     refreshButtons();
     refreshTools();
   }
@@ -331,7 +408,7 @@ export function startEditor(): void {
   const thumbs = EFFECTS.map((e) => {
     const preview = el('canvas', { width: 176, height: 99 });
     const surface: Surface = {
-      ...lookFor(e.id), id: e.id, name: '', kind: 'quad', visible: true, seed: 7,
+      ...lookFor(e.id), id: e.id, name: '', kind: 'quad', role: 'deco', visible: true, seed: 7,
       points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
       scale: 2.2,
     };
@@ -450,6 +527,12 @@ export function startEditor(): void {
     const target = e.target as HTMLElement;
     if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
     const key = e.key.toLowerCase();
+    const gameKey = ['ArrowLeft', 'ArrowRight', 'ArrowUp', ' '].includes(e.key);
+    if (mode === 'game' && gameKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      if (!e.repeat) tell({ type: 'key', key: e.key, down: true });
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       if (key === 'z') { e.preventDefault(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); }
       else if (key === 'y') { e.preventDefault(); travel(redo, undo); }
@@ -469,6 +552,8 @@ export function startEditor(): void {
     s.points = s.points.map((p, i) => (corner === null || corner === i ? { x: p.x + (step[0] * k) / aspect, y: p.y + step[1] * k } : p));
     changed();
   });
+
+  addEventListener('keyup', (e) => { if (mode === 'game') tell({ type: 'key', key: e.key, down: false }); });
 
   // ---------- Kopfzeile ----------
   rooms.onchange = () => { store.current = Number(rooms.value); switched(); };
@@ -527,6 +612,8 @@ export function startEditor(): void {
     }
     outputSeen = performance.now();
     outputFullscreen = e.data.fullscreen;
+    game = mode === 'game' ? e.data.game : null;
+    refreshGame();
     const next = e.data.width / e.data.height;
     if (Number.isFinite(next) && next > 0) aspect = next;
   });
@@ -550,9 +637,23 @@ export function startEditor(): void {
     }
   }
 
+  let level: { key: string; value: Level } | null = null;
+  function currentLevel(): Level {
+    const key = JSON.stringify([aspect, figure, surfaces().map((s) => [s.points, s.role, s.visible])]);
+    if (level?.key !== key) level = { key, value: buildLevel(surfaces(), aspect, figure) };
+    return level.value;
+  }
+
   function drawOverlay(): void {
     const ratio = Math.min(devicePixelRatio, 2);
     ctx.clearRect(0, 0, overlay.width, overlay.height);
+    if (mode === 'game') {
+      ctx.save();
+      const k = overlay.height / VIRTUAL_HEIGHT;
+      ctx.scale(k, k);
+      drawLevel(ctx, currentLevel(), figure, clock());
+      ctx.restore();
+    }
     surfaces().forEach((s) => { if (s.id !== selected) drawGuide(ctx, s, { active: false, corner: null, ratio }); });
     const s = active();
     if (s) drawGuide(ctx, s, { active: true, corner, ratio });
@@ -592,8 +693,9 @@ export function startEditor(): void {
     const frame: Frame = {
       map: { ...store.map, surfaces: [...surfaces(), ...drawing] },
       black,
-      guide: showGuide && selected && !black ? { surface: selected, corner } : null,
-      pointer: showGuide ? hover : null,
+      guide: showGuide && selected && !black && (mode === 'show' || drag) ? { surface: selected, corner } : null,
+      pointer: showGuide && (mode === 'show' || drag) ? hover : null,
+      game: mode === 'game' ? { size: figure } : null,
     };
     const text = JSON.stringify(frame);
     // Einmal je Sekunde auch ohne Änderung, falls das Fenster neu geladen wurde.
@@ -617,14 +719,15 @@ export function startEditor(): void {
   function loop(now: number): void {
     requestAnimationFrame(loop);
     layout();
-    renderer.draw(black ? [] : surfaces(), aspect, clock());
+    renderer.draw(black ? [] : mode === 'game' ? surfaces().map((s) => ({ ...s, intensity: s.intensity * 0.4 })) : surfaces(), aspect, clock());
     drawOverlay();
     sendFrame(now);
-    if (frames++ % 4 === 0) drawThumb();
+    if (mode === 'show' && frames++ % 4 === 0) drawThumb();
+    else if (mode === 'game' && (!output || output.closed)) { game = null; refreshGame(); }
     showStatus(now);
   }
 
-  refresh();
+  setMode('show');
   requestAnimationFrame(loop);
   setTimeout(() => renderer.warmUp(), 500);
 }
