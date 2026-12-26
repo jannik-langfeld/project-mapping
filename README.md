@@ -2,6 +2,8 @@
 
 Projection Mapping für zuhause: Flächen im Raum markieren und mit dem Beamer animieren. Läuft im Browser (Chrome oder Edge).
 
+**Öffnen:** https://jannik-langfeld.github.io/project-mapping/
+
 ## Loslegen
 
 1. Beamer per HDMI anschließen, **Windows+P** drücken und **Erweitern** wählen.
