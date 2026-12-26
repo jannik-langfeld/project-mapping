@@ -57,7 +57,8 @@ function moveLook(p: Fighter, dt: number): void {
     p.dir = facing;
   }
   const angle = Math.atan2(target.y, Math.max(0, target.x * p.dir));
-  p.look = p.input.controller === 1 ? angle : p.look + (angle - p.look) * (1 - Math.exp(-dt / 0.025));
+  // Der eine Joystick von Controller 1 zielt nur nebenbei, dort gleitet die Waffe etwas ruhiger.
+  p.look += (angle - p.look) * (1 - Math.exp(-dt / (p.input.controller === 1 ? 0.05 : 0.025)));
 }
 
 export interface Shot {

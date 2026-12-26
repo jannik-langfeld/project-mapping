@@ -14,12 +14,11 @@
 | Eine einzelne HTML-Datei | geht auch ohne Internet für die Show, per Doppelklick |
 | WebRTC direkt, Spiel im Beamerfenster | geringste Verzögerung vom Handy zur Wand |
 | Kein Aufziehen zum Schießen im Möbelkrieg | ausdrücklich nicht gewünscht |
-| Drei umschaltbare Controller | Controller 1 zielt zu stufig, und beim Zielen bleibt man stehen. 2 und 3 sind die Versuche dagegen |
+| Drei umschaltbare Controller | Controller 1 fühlt sich nach dem Ausprobieren am besten an und ist Standard, 2 und 3 bleiben zur Wahl |
 | Kippen läuft in Controller 3 | ausdrücklich gewünscht, damit beide Daumen frei sind |
 
 ## Offen
 
-- Welcher Controller der Standard wird, sobald es am echten Beamer ausprobiert ist.
 - Ob die Panzerschlacht reihum bleibt.
 
 ## Plan

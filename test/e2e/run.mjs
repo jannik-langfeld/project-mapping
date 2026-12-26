@@ -17,6 +17,12 @@ const scenarios = {
       await p.touch('touchStart', [one]);
       await p.touch('touchMove', [p.off(one, 50, 0)]);
       assert.ok((await p.last()).x > 0.5, 'Controller 1 läuft');
+      await p.touch('touchMove', [p.off(one, 58, -84)]);
+      const up = await p.last();
+      assert.deepEqual([up.x, up.a], [1, -1], 'voll laufen und zugleich ganz hoch zielen');
+      const angles = new Set();
+      for (let y = -84; y <= 0; y += 3) { await p.touch('touchMove', [p.off(one, 58, y)]); angles.add((await p.last()).a); }
+      assert.ok(angles.size >= 24, `Zielen in feinen Schritten, nicht nur ${angles.size}`);
       await p.touch('touchEnd');
 
       await choose(2);

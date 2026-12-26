@@ -28,7 +28,7 @@
 ## Wissenswert
 
 - Sprünge und Schüsse sind Zähler, nur eine Erhöhung löst aus (`Arena.input`). Der erste Wert nach dem Beitritt zählt nicht.
-- `Controls.dir` (Controller 2 und 3) geht vor `aim` (Controller 1). `moveLook` in `brawl.ts` glättet nur die neuen Controller.
+- `Controls.dir` (Controller 2 und 3) geht vor `aim` (Controller 1). `moveLook` in `brawl.ts` glättet das Zielen.
 - Größen und Geschwindigkeiten mit `size` malnehmen, die Figurengröße ist einstellbar.
 - Allein spielt nur Möbelkrieg und Panzerschlacht gegen den Computer (`withBot`).
 - Im Spiel laufen die Animationen mit 40 Prozent Helligkeit, damit Figuren auffallen.

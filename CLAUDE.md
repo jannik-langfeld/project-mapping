@@ -22,7 +22,7 @@ Nur lesen, was zur Aufgabe passt.
 - Punkte einer Fläche sind Anteile von 0 bis 1. Effekte und Spiele rechnen in virtuellen Pixeln mit Höhe 1080.
 - Alles vom Handy und aus Dateien ist fremder Inhalt und geht durch `readPhone` oder `parseMap`.
 - Die Seite muss per Doppelklick auf `dist/index.html` laufen: keine nachgeladenen Dateien, kein eigener Server.
-- Controller 1 bleibt unverändert, Neues kommt in Controller 2 und 3.
+- Controller 1 ist der Favorit. Seine Aufteilung (Joystick links, zwei Knöpfe rechts) bleibt.
 - Ein Push auf `main` veröffentlicht sofort.
 
 ## Sparsam arbeiten

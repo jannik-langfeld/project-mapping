@@ -5,6 +5,11 @@ import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, type ControllerId, type From
 
 /** Tote Zone in der Mitte, danach von 0 bis 1 gleichmäßig ansteigend. */
 const axis = (v: number, dead: number): number => (Math.abs(v) < dead ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - dead) / (0.92 - dead)));
+/** Kleine tote Zone, in der Mitte fein und ohne Sprung am Rand der toten Zone. */
+const aimCurve = (v: number): number => {
+  const k = axis(v, 0.1);
+  return Math.round(Math.sign(k) * Math.abs(k) ** 1.35 * 1000) / 1000;
+};
 const round = (v: number): number => Math.round(v * 100) / 100;
 
 /** Seite auf dem Handy: links laufen und hochwischen, rechts springen und je nach Spiel zielen. */
@@ -180,6 +185,8 @@ export function startPhone(code: string): void {
 
   // Joystick: Die Mitte ist dort, wo der Daumen aufsetzt.
   const REACH = 58;
+  /** Zielen bekommt mehr Weg, damit ein Pixel nur ein kleiner Winkel ist. */
+  const REACH_AIM = 84;
   let origin = { x: 0, y: 0 };
   // Hochkant gehalten ist die Shooter-Seite um 90 Grad gedreht, damit sie auch bei gesperrter Drehung quer passt.
   const turned = (): boolean => shooter && isTurned();
@@ -187,18 +194,17 @@ export function startPhone(code: string): void {
     const sx = e.clientX - origin.x;
     const sy = e.clientY - origin.y;
     let [dx, dy] = turned() ? [sy, -sx] : [sx, sy];
-    const far = Math.hypot(dx, dy) / REACH;
-    if (far > 1) {
-      // Wer weiterzieht, nimmt die Mitte mit; so reagiert der Richtungswechsel sofort.
-      const back = 1 - 1 / far;
-      origin.x += sx * back;
-      origin.y += sy * back;
-      dx /= far;
-      dy /= far;
-    }
+    // Beide Achsen getrennt begrenzen: Wer voll läuft, kann trotzdem ganz hoch zielen.
+    // Wer weiterzieht, nimmt die Mitte mit; so reagiert der Richtungswechsel sofort.
+    const overX = dx - Math.max(-REACH, Math.min(REACH, dx));
+    const overY = dy - Math.max(-REACH_AIM, Math.min(REACH_AIM, dy));
+    dx -= overX;
+    dy -= overY;
+    origin.x += turned() ? -overY : overX;
+    origin.y += turned() ? overX : overY;
     thumb.style.translate = `${dx}px ${dy}px`;
     x = round(axis(dx / REACH, 0.25));
-    aim = round(axis(dy / REACH, 0.22));
+    aim = aimCurve(dy / REACH_AIM);
     send();
   };
   const placeStick = (e: PointerEvent): void => {

@@ -131,7 +131,11 @@ describe('Möbelkrieg', () => {
     return {
       g,
       shoot: (aim = 0) => {
-        Object.assign(g.players[0], { cooldown: 0, dir: 1 });
+        // Erst zielen, dann schießen: Die Waffe gleitet zum Ziel.
+        g.input('a', { ...IDLE, shots, aim });
+        g.players[0].dir = 1;
+        run(g, 0.3);
+        g.players[0].cooldown = 0;
         g.input('a', { ...IDLE, shots: ++shots, aim });
         g.update(1 / 120);
       },
@@ -198,15 +202,17 @@ describe('Möbelkrieg', () => {
     expect(lookDirection(p).y).toBeCloseTo(-0.8, 2);
   });
 
-  it('gleitet mit den neuen Controllern zum Ziel, statt zu springen', () => {
-    const { g } = duel();
-    const p = g.players[0];
-    g.input('a', { ...IDLE, aim: -1, controller: 2 });
-    g.update(1 / 60);
-    expect(p.look).toBeLessThan(-0.3);
-    expect(p.look).toBeGreaterThan(-1.2);
-    run(g, 0.2);
-    expect(p.look).toBeCloseTo(-Math.PI / 2, 1);
+  it('gleitet mit jedem Controller zum Ziel, statt zu springen', () => {
+    for (const controller of [1, 2] as const) {
+      const { g } = duel();
+      const p = g.players[0];
+      g.input('a', { ...IDLE, aim: -1, controller });
+      g.update(1 / 60);
+      expect(p.look).toBeLessThan(-0.3);
+      expect(p.look).toBeGreaterThan(-1.2);
+      run(g, 0.4);
+      expect(p.look).toBeCloseTo(-Math.PI / 2, 1);
+    }
   });
 
   it('kostet Leben und endet mit dem letzten Überlebenden', () => {
