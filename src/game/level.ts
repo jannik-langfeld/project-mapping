@@ -1,6 +1,7 @@
 import { bounds, contains, distance, type Vec2 } from '../geometry';
 import { shapeOf, VIRTUAL_HEIGHT, type RoomMap } from '../model';
-import { infoOf, FIELD, type ElementType, type Host, type LevelElement, type Placed } from './catalog';
+import { readSettings, type Rules } from './rules';
+import { infoOf, settingsOf, FIELD, type ElementType, type Host, type LevelElement, type Placed } from './catalog';
 
 /** Strecke, auf der man steht, von links nach rechts. */
 export interface Platform {
@@ -39,6 +40,7 @@ export interface Level {
   portals: Zone[];
   lava: Zone[];
   elements: Placed[];
+  rules: Rules;
   /** Was Figuren nicht erreichen: Flächen und Kennungen von Elementen. */
   lost: { platforms: Platform[]; elements: Set<string> };
 }
@@ -138,15 +140,17 @@ function freeParts(p: Platform, solids: Solid[], r: number): Platform[] {
   return parts;
 }
 
-type Scene = Pick<Level, 'box' | 'platforms' | 'solids' | 'lava'>;
+type Scene = Pick<Level, 'rules' | 'box' | 'platforms' | 'solids' | 'lava'>;
 export interface Hop { from: number; to: number }
 
 /** Ob man von einem Brett zum anderen springen kann, ohne an einem Möbel hängen zu bleiben, und wo man dafür abspringt. */
 export function hop(scene: Scene, from: Platform, to: Platform, size: number): Hop | null {
-  const reach = JUMP_REACH * size;
+  const { jump, speed } = scene.rules;
+  const reach = JUMP_REACH * size * Math.sqrt(jump) * speed;
+  const rise = RISE * size * jump;
   const r = FIGURE_RADIUS * size;
   if (Math.max(0, to.a.x - from.b.x, from.a.x - to.b.x) > reach) return null;
-  if (Math.min(from.a.y, from.b.y) - Math.max(to.a.y, to.b.y) > RISE * size) return null;
+  if (Math.min(from.a.y, from.b.y) - Math.max(to.a.y, to.b.y) > rise) return null;
   const on = (p: Platform, x: number): number => Math.min(p.b.x, Math.max(p.a.x, x));
   const lands = new Set([on(to, from.b.x + r * 1.5), on(to, from.a.x - r * 1.5), on(to, to.a.x + r * 0.5), on(to, to.b.x - r * 0.5), (to.a.x + to.b.x) / 2]);
   const free = (ax: number, ay: number, bx: number, by: number): boolean => {
@@ -160,7 +164,7 @@ export function hop(scene: Scene, from: Platform, to: Platform, size: number): H
     for (const x0 of new Set([on(from, x1), on(from, x1 - r * 2.2), on(from, x1 + r * 2.2), on(from, x1 - reach * 0.9), on(from, x1 + reach * 0.9)])) {
       const y0 = yAt(from, x0) - r;
       const cost = Math.abs(x1 - x0);
-      if (cost > reach || y0 - y1 > RISE * size || (best && best.cost <= cost)) continue;
+      if (cost > reach || y0 - y1 > rise || (best && best.cost <= cost)) continue;
       const top = Math.min(y0, y1) - 14 * size;
       if (free(x0, y0, x0, top) && free(x0, top, x1, top) && free(x1, top, x1, y1)) best = { from: x0, to: x1, cost };
     }
@@ -190,7 +194,7 @@ function addHelpers(scene: Scene, size: number): void {
   const r = FIGURE_RADIUS * size;
   const known = new Map<Platform, Map<Platform, boolean>>();
   const grid: Platform[] = [];
-  const dy = JUMP_HEIGHT * 0.68 * size;
+  const dy = JUMP_HEIGHT * 0.68 * size * Math.min(1.5, scene.rules.jump);
   const dx = 120 * size;
   const { box } = scene;
   for (let row = 1; row * dy < box.h - r * 2; row++) {
@@ -238,10 +242,10 @@ function addHelpers(scene: Scene, size: number): void {
 
 export const LIFT_WIDTH = 120;
 /** Wie weit ein Aufzug von seinem Platz aus nach oben fährt, bevor er an ein Möbel stößt. */
-export function liftTop(solids: Solid[], x: number, y: number, size: number): number {
+export function liftTop(solids: Solid[], x: number, y: number, size: number, reach = 420, scale = size): number {
   const r = FIGURE_RADIUS * size;
   let top = y;
-  while (top > y - 420 * size && top > 110 * size && [-1, 0, 1].every((s) => isClear(solids, x + (s * LIFT_WIDTH * size) / 2, top - 10 - r, r * 0.8))) top -= 10;
+  while (top > y - reach * scale && top > 110 * size && [-1, 0, 1].every((s) => isClear(solids, x + (s * LIFT_WIDTH * scale) / 2, top - 10 - r, r * 0.8))) top -= 10;
   return top;
 }
 
@@ -251,8 +255,9 @@ function boosts(level: Level, size: number): Platform[] {
     const lift = e.type === 'lift';
     const throws = (e.type === 'trampoline' || e.type === 'geyser' || e.type === 'fan') && e.n.y < -0.7;
     if (!lift && !throws && e.type !== 'crumble') return [];
-    const half = (lift || e.type === 'crumble' ? LIFT_WIDTH / 2 : 20) * size;
-    const top = lift ? liftTop(level.solids, e.x, e.y, size) : throws ? e.y - (e.type === 'fan' ? 260 : 380) * size : e.y;
+    const half = (lift || e.type === 'crumble' ? LIFT_WIDTH / 2 : 20) * size * e.set.size;
+    const top = lift ? liftTop(level.solids, e.x, e.y, size, e.set.reach, size * e.set.size)
+      : throws ? e.y - (e.type === 'fan' ? (e.set.power < 0.5 ? 0 : e.set.reach * e.set.size * 0.76) : 380 * e.set.power) * size : e.y;
     const steps: Platform[] = [];
     for (let y = e.y; ; y -= 130 * size) {
       const at = Math.max(y, top);
@@ -264,8 +269,31 @@ function boosts(level: Level, size: number): Platform[] {
   });
 }
 
-function findLost(level: Level, size: number): Level['lost'] {
-  const scene = { ...level, platforms: [...level.platforms, ...boosts(level, size)] };
+/** Breiteste Lücke, in der man zwischen zwei Wänden hochspringen kann. */
+const SHAFT = 300;
+/** Gedachte Stufen zwischen zwei nahen Wänden, denn dort geht es mit Wandsprüngen hinauf. */
+function shafts(level: Level, size: number): Platform[] {
+  const r = FIGURE_RADIUS * size;
+  const { box, solids } = level;
+  const walls = solids.flatMap((s) => s.edges.filter((e) => Math.abs(e.n.x) > 0.8));
+  const steps: Platform[] = [];
+  const rise = 60 * size * Math.min(1, level.rules.jump);
+  for (let y = box.y + r * 1.5; y < box.y + box.h; y += rise) {
+    const at = (n: number): number[] => walls.flatMap((e) => (Math.sign(e.n.x) === n && Math.min(e.a.y, e.b.y) <= y - r && Math.max(e.a.y, e.b.y) >= y - r
+      ? [e.a.x + ((e.b.x - e.a.x) * (y - r - e.a.y)) / (e.b.y - e.a.y)] : []));
+    const rights = at(-1);
+    for (const x0 of at(1)) {
+      const x1 = Math.min(...rights.filter((x) => x > x0));
+      if (x1 - x0 > SHAFT * size || x1 - x0 < r * 2) continue;
+      const [a, b] = [x0 + r * 0.95, x1 - r * 0.95];
+      if ([a, (a + b) / 2, b].every((x) => isClear(solids, x, y - r, r * 0.65))) steps.push({ a: { x: a, y }, b: { x: b, y }, small: true });
+    }
+  }
+  return steps;
+}
+
+function findLost(level: Level, size: number, inner: Platform[]): Level['lost'] {
+  const scene = { ...level, platforms: [...level.platforms, ...boosts(level, size), ...inner] };
   const floors = level.platforms.filter((p) => p.floor && !p.small).sort((p, q) => q.b.x - q.a.x - (p.b.x - p.a.x));
   const seen = flood(scene, floors[0] ?? level.platforms[0], size, new Map());
   const platforms = level.platforms.filter((p) => !p.small && !seen.has(p));
@@ -339,21 +367,21 @@ export function snap(type: ElementType, p: Vec2, map: Pick<RoomMap, 'surfaces' |
 export function placeElements(map: Pick<RoomMap, 'surfaces' | 'elements' | 'field'>, aspect: number): Placed[] {
   const width = VIRTUAL_HEIGHT * aspect;
   const all = map.elements.length ? rims(map, aspect).rims : [];
-  return map.elements.map(({ id, type, x, y, host, flip }) => {
+  return map.elements.map(({ id, type, x, y, host, flip, set, color }) => {
     const rim = host && all.find((r) => r.surface === host.surface && r.edge === host.edge);
-    const base = { id, type, flip: flip === true };
+    const base = { id, type, flip: flip === true, set: readSettings(settingsOf(type), set), color: color ?? infoOf(type).color };
     if (!rim || !host) return { ...base, x: x * width, y: y * VIRTUAL_HEIGHT, n: { x: 0, y: infoOf(type).mount === 'ceiling' ? 1 : -1 } };
     return { ...base, x: rim.a.x + (rim.b.x - rim.a.x) * host.k, y: rim.a.y + (rim.b.y - rim.a.y) * host.k, n: rim.n };
   });
 }
 
-export function buildLevel(map: Pick<RoomMap, 'surfaces' | 'elements' | 'autoSteps' | 'field'>, aspect: number, size: number): Level {
+export function buildLevel(map: Pick<RoomMap, 'surfaces' | 'elements' | 'autoSteps' | 'field' | 'rules'>, aspect: number, size: number): Level {
   const width = VIRTUAL_HEIGHT * aspect;
   const height = VIRTUAL_HEIGHT;
   const r = FIGURE_RADIUS * size;
   const field = fieldOutline(map.field, aspect);
   const border = solidOf(field, true);
-  const level: Level = { width, height, platforms: [], solids: [border], edges: [...border.edges.map((e) => ({ ...e, rim: !e.top }))], field, box: border.box, portals: [], lava: [], elements: placeElements(map, aspect), lost: { platforms: [], elements: new Set() } };
+  const level: Level = { width, height, platforms: [], solids: [border], edges: [...border.edges.map((e) => ({ ...e, rim: !e.top }))], field, box: border.box, portals: [], lava: [], elements: placeElements(map, aspect), rules: map.rules, lost: { platforms: [], elements: new Set() } };
   const tops: Platform[] = [];
   for (const s of map.surfaces) {
     const shape = s.visible ? shapeOf(s, aspect) : null;
@@ -379,11 +407,12 @@ export function buildLevel(map: Pick<RoomMap, 'surfaces' | 'elements' | 'autoSte
   const free = floors.flatMap((f) => freeParts(f, level.solids, r));
   // Ist der Boden ganz zugestellt, bleibt er trotzdem, damit das Spiel nicht ohne Startplatz dasteht.
   level.platforms.push(...(free.length ? free : floors), ...tops.flatMap((p) => freeParts(p, level.solids, r)));
+  // Ergänzte Stufen rechnen ohne Wandsprung: Der ist eine Abkürzung, und der Computergegner kann ihn nicht.
   if (map.autoSteps) addHelpers(level, size);
-  level.lost = findLost(level, size);
+  level.lost = findLost(level, size, shafts(level, size));
   return level;
 }
 
 /** Ändert sich nur, wenn das Level neu berechnet werden muss. */
 export const levelKey = (map: RoomMap, aspect: number, size: number): string =>
-  JSON.stringify([aspect, size, map.field, map.autoSteps, map.elements, map.surfaces.map((s) => [s.id, s.points, s.role, s.visible, s.kind])]);
+  JSON.stringify([aspect, size, map.field, map.rules, map.autoSteps, map.elements, map.surfaces.map((s) => [s.id, s.points, s.role, s.visible, s.kind])]);

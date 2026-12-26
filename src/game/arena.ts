@@ -45,6 +45,10 @@ export interface Player {
   power: { id: PowerId; time: number } | null;
   /** Zweiter Sprung in der Luft ist schon verbraucht. */
   airJump: boolean;
+  /** Berührte Wand: ihre Seite, und wie lange der Absprung noch zählt. */
+  wall: { side: number; time: number } | null;
+  /** Seite des letzten Wandsprungs. Erst die Gegenseite oder der Boden erlaubt den nächsten. */
+  lastWall: number;
 }
 
 export interface Controls {
@@ -129,7 +133,7 @@ export abstract class Arena<P extends Player = Player> {
     if (style < 0) return null;
     const player = this.create({
       token, style, x: 0, y: 0, vx: 0, vy: 0, dir: 1, ground: null, air: 1, wanted: 1, stunned: 0, portalWait: 0, safe: 0,
-      loose: 0, out: false, score: 0, input: IDLE, rtt: 0, power: null, airJump: false,
+      loose: 0, out: false, score: 0, input: IDLE, rtt: 0, power: null, airJump: false, wall: null, lastWall: 0,
     });
     this.players.push(player);
     this.spawn(player);
@@ -152,7 +156,7 @@ export abstract class Arena<P extends Player = Player> {
 
   start(): void {
     if (this.phase !== 'lobby' || !this.players.length) return;
-    if (this.withBot && this.players.length === 1) this.join(BOT);
+    if (this.withBot && this.level.rules.bot > 0 && this.players.length === 1) this.join(BOT);
     this.phase = 'countdown';
     this.timer = 3;
     this.winner = null;
@@ -293,6 +297,7 @@ export abstract class Arena<P extends Player = Player> {
         const ny = (p.y - q.y) / d;
         // Beim Laufen über eine Kante hinweg soll die Ecke nicht bremsen.
         if (stood && ny < -0.5) continue;
+        if (Math.abs(ny) < 0.35) p.wall = { side: Math.sign(p.x - q.x), time: 0.14 };
         push((p.x - q.x) / d, ny, r - d);
       }
     }
@@ -316,16 +321,24 @@ export abstract class Arena<P extends Player = Player> {
     const free = !this.carried(p, dt);
 
     const go = frozen ? 0 : this.steering(p);
-    const wish = go * RUN_SPEED * size * (p.power?.id === 'speed' ? 1.5 : 1);
+    const wish = go * RUN_SPEED * this.level.rules.speed * size * (p.power?.id === 'speed' ? 1.5 : 1);
     const grip = p.loose > 0 ? 1.5 : p.ground ? 14 : 7;
     if (free) p.vx += (wish - p.vx) * Math.min(1, grip * dt);
     if (Math.abs(go) > 0.1) p.dir = go > 0 ? 1 : -1;
 
-    if (p.air < 0.09) p.airJump = false;
+    if (p.air < 0.09) [p.airJump, p.lastWall] = [false, 0];
+    if (p.wall && (p.wall.time -= dt) <= 0) p.wall = null;
+    const kick = !frozen && p.air >= 0.09 && p.wall && p.wall.side !== p.lastWall ? p.wall.side : 0;
+    if (kick && p.wanted < 0.12) {
+      p.vy = -JUMP_SPEED * 0.92 * Math.sqrt(size * this.level.rules.jump);
+      p.vx = kick * RUN_SPEED * 1.15 * size;
+      Object.assign(p, { loose: 0.16, wanted: 1, wall: null, lastWall: kick, dir: kick });
+      this.emit('jump', p);
+    }
     const second = p.power?.id === 'double' && !p.airJump && p.air >= 0.09;
     if (!frozen && p.wanted < 0.12 && (p.air < 0.09 || second)) {
       p.airJump = second;
-      p.vy = -JUMP_SPEED * Math.sqrt(size);
+      p.vy = -JUMP_SPEED * Math.sqrt(size * this.level.rules.jump);
       p.ground = null;
       p.air = 1;
       p.wanted = 1;
@@ -337,6 +350,8 @@ export abstract class Arena<P extends Player = Player> {
     const oldX = p.x;
     if (free && !frozen && p.power?.id === 'jet' && p.input.jump && p.air > 0.2) p.vy = Math.max(-520 * Math.sqrt(size), p.vy - GRAVITY * 1.9 * dt);
     if (free) p.vy = Math.min(1500, p.vy + GRAVITY * cut * dt);
+    // An der Wand rutscht man langsam, solange man dagegen drückt.
+    if (free && p.wall && p.vy > 0 && go * p.wall.side < -0.3) p.vy = Math.min(p.vy, 190 * size);
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     // Ein einzelner Schritt darf nie durch ein dünnes Brett reichen.
@@ -358,7 +373,8 @@ export abstract class Arena<P extends Player = Player> {
         const now = yAt(f, clampX(p.x));
         const then = yAt(f, clampX(oldX));
         const stick = f === wasOn ? 6 * size + Math.abs(now - then) : 0;
-        if (before <= then + 1.5 + stick && p.y + r >= now - stick && now < best) {
+        // Wer um eine Ecke rutscht, kommt mit den Füßen etwas zu tief an und soll trotzdem landen.
+        if (before <= then + Math.max(1.5, r * 0.14) + stick && p.y + r >= now - stick && now < best) {
           best = now;
           p.ground = f;
         }

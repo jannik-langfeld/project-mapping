@@ -1,5 +1,5 @@
 import { BOT, PLAYER_STYLES, type GameEvent, type Player } from './arena';
-import { Brawl, LIVES, WEAPONS, type Fighter } from './brawl';
+import { Brawl, WEAPONS, type Fighter } from './brawl';
 import { Climb } from './climb';
 import { drawBattle, drawFighters, drawLevel, drawLives, drawParticles, drawPlayer, drawScores, drawStar, drawTanks, drawTurn, type Particle } from './draw';
 import { drawBolts, drawMachine, drawPower } from './gear';
@@ -7,7 +7,7 @@ import { defaultPanels, onPanel, type PanelId } from './hud';
 import { buildLevel, levelKey, type Level } from './level';
 import { POWERS } from './machines';
 import { text } from './text';
-import { SHELLS, TANK_LIVES, Tanks, type Tank } from './tanks';
+import { SHELLS, Tanks, type Tank } from './tanks';
 import { VIRTUAL_HEIGHT, type RoomMap } from '../model';
 import { Host } from '../net/host';
 import { joinUrl, type Phase, type ToPhone } from '../net/protocol';
@@ -219,14 +219,14 @@ export class GameSession {
     if (game.phase !== 'lobby') {
       panel('score', () => {
         if (game.id === 'climb') drawScores(ctx, game);
-        else drawLives(ctx, game, game.id === 'brawl' ? LIVES : TANK_LIVES);
+        else drawLives(ctx, game);
       });
       if (game.id === 'tanks') panel('turn', () => drawTurn(ctx, game));
     }
     panel('message', () => {
       if (game.phase === 'countdown') {
         text(ctx, String(Math.ceil(game.timer)), 0, -40, 260 * (0.8 + 0.2 * (game.timer % 1)));
-        text(ctx, game.id === 'climb' ? 'Hol dir 5 Sterne' : 'Der Letzte gewinnt', 0, 150, 64);
+        text(ctx, game.id === 'climb' ? `Hol dir ${game.level.rules.stars} Sterne` : 'Der Letzte gewinnt', 0, 150, 64);
       } else if (game.phase === 'won' && game.winner) {
         const style = PLAYER_STYLES[game.winner.style];
         text(ctx, `${style.name} gewinnt!`, 0, 0, 150, style.color);

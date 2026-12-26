@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { BOT, IDLE, MAX_PLAYERS, RADIUS, type Arena, type Player } from '../src/game/arena';
-import { aimDirection, Brawl, lookDirection, HEALTH, LIVES, type WeaponId } from '../src/game/brawl';
-import { Climb, STARS_TO_WIN } from '../src/game/climb';
+import { aimDirection, Brawl, lookDirection, type WeaponId } from '../src/game/brawl';
+import { Climb } from '../src/game/climb';
 import { buildLevel, crossing, JUMP_HEIGHT, JUMP_REACH, topEdges, type Level } from '../src/game/level';
-import { Tanks, TANK_LIVES, TURN_TIME, type Tank } from '../src/game/tanks';
+import { Tanks, type Tank } from '../src/game/tanks';
 import { createSurface, emptyMap, type Role, type RoomMap, type Surface } from '../src/model';
 import { leanOf, Lift } from '../src/net/pads';
 import { readPhone } from '../src/net/protocol';
 
+import { defaultRules } from '../src/game/rules';
+
+const { lives: LIVES, health: HEALTH, tankLives: TANK_LIVES, turn: TURN_TIME, stars: STARS_TO_WIN } = defaultRules();
 const box = (x: number, y: number, w: number, h: number, role: Role = 'solid'): Surface => ({
   ...createSurface('quad', [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }], []),
   role,

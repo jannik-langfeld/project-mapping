@@ -1,5 +1,6 @@
 import { parseElement, type LevelElement } from './game/catalog';
 import { defaultPanels, parsePanels, type Panels } from './game/hud';
+import { defaultRules, parseRules, type Rules } from './game/rules';
 import { apply, bounds, distance, invert, isConvex, squareToQuad, type Mat3, type Vec2 } from './geometry';
 import { EFFECTS, effectById } from './effects';
 
@@ -57,6 +58,7 @@ export interface RoomMap {
   field: Vec2[];
   /** Wo Leben, Wind, Countdown und QR-Code auf der Wand stehen. */
   panels: Panels;
+  rules: Rules;
 }
 
 export const MAX_POINTS = 32;
@@ -73,7 +75,7 @@ export const fullField = (): Vec2[] => {
 };
 export const MAX_FIELD = 24;
 
-export const emptyMap = (name = 'Mein Raum'): RoomMap => ({ version: 1, name, surfaces: [], elements: [], autoSteps: true, field: fullField(), panels: defaultPanels() });
+export const emptyMap = (name = 'Mein Raum'): RoomMap => ({ version: 1, name, surfaces: [], elements: [], autoSteps: true, field: fullField(), panels: defaultPanels(), rules: defaultRules() });
 
 export const newId = (): string => Math.random().toString(36).slice(2, 10);
 
@@ -200,5 +202,5 @@ export function parseMap(data: unknown): RoomMap {
   const elements = (Array.isArray(d.elements) ? (d.elements as unknown[]) : []).slice(0, MAX_ELEMENTS).flatMap((e) => parseElement(e, newId(), ids));
   const field = (Array.isArray(d.field) ? d.field : []).slice(0, MAX_FIELD)
     .map((p) => ({ x: num(p?.x, 0, 1, NaN), y: num(p?.y, 0, 1, NaN) })).filter((p) => !Number.isNaN(p.x + p.y));
-  return { version: 1, name: String(d.name ?? 'Mein Raum').slice(0, 60), surfaces, elements, autoSteps: d.autoSteps !== false, field: field.length >= 3 ? field : fullField(), panels: parsePanels(d.panels) };
+  return { version: 1, name: String(d.name ?? 'Mein Raum').slice(0, 60), surfaces, elements, autoSteps: d.autoSteps !== false, field: field.length >= 3 ? field : fullField(), panels: parsePanels(d.panels), rules: parseRules(d.rules) };
 }

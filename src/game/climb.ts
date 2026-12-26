@@ -2,8 +2,6 @@ import type { Vec2 } from '../geometry';
 import { Arena, JUMP_SPEED, RADIUS, type Player } from './arena';
 import { yAt, type Platform } from './level';
 
-export const STARS_TO_WIN = 5;
-
 /** Regalklettern: Wer zuerst fünf Sterne holt, gewinnt. */
 export class Climb extends Arena {
   readonly id = 'climb';
@@ -68,7 +66,7 @@ export class Climb extends Arena {
       if (Math.hypot(p.x - this.star.x, p.y - this.star.y) > (RADIUS + 26) * this.size) continue;
       p.score++;
       this.emit('star', p);
-      if (p.score >= STARS_TO_WIN) {
+      if (p.score >= this.level.rules.stars) {
         this.star = null;
         this.win(p);
       } else {

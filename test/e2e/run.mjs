@@ -134,6 +134,11 @@ const scenarios = {
     await drag(at(0.4, 0.6), at(0.5, 0.6));
     last = (await map()).surfaces.at(-1);
     assert.deepEqual([last.kind, last.role], ['line', 'step']);
+    // Mit demselben Werkzeug angefasst, verschiebt sich die vorhandene Hilfslinie.
+    await drag(at(0.45, 0.602), at(0.45, 0.66));
+    const moved = (await map()).surfaces;
+    assert.equal(moved.at(-1).id, last.id, 'keine zweite Hilfslinie');
+    assert.ok(Math.abs(moved.at(-1).points[0].y - 0.66) < 0.02, 'Hilfslinie verschoben');
     await tool('Auswählen');
 
     // Zwei Möbel gruppieren und zusammen verschieben.
@@ -156,9 +161,21 @@ const scenarios = {
     const [gun] = (await map()).elements;
     assert.equal(gun.type, 'turret');
     assert.equal(gun.host.surface, after[2].id, 'hängt am Möbel');
+    await editor.mouse.click(...at(gun.x, gun.y - 0.01), { button: 'right' });
+    const dial = editor.locator('.popup label:has-text("Leben") input');
+    await dial.fill('200');
+    await editor.locator('.popup label:has-text("Farbe") input').fill('#33ddff');
     await shot('element');
+    assert.deepEqual([(await map()).elements[0].set, (await map()).elements[0].color], [{ hp: 200 }, '#33ddff']);
+    await editor.keyboard.press('Escape');
+    assert.ok(await editor.locator('.popup').isHidden(), 'Menü zu');
+    await editor.locator('.dial:has-text("Energie je Leben") input').fill('200');
+    assert.equal((await map()).rules.health, 200);
 
     // Unerreichbares wird gemeldet, sobald nichts mehr von selbst ergänzt wird.
+    await tool('Linie');
+    await drag(at(0.4, 0.1), at(0.6, 0.1));
+    await tool('Auswählen');
     await editor.uncheck('label:has-text("Stufen automatisch") input');
     await editor.waitForSelector('.lost:not([hidden])');
     await shot('unerreichbar');
@@ -173,8 +190,11 @@ const scenarios = {
     await editor.waitForTimeout(300);
     await shot('level');
 
-    await tool('Anzeigen');
-    await drag(at(0.5, 0.04), at(0.8, 0.9));
+    const badge = editor.locator('.items [data-panel="score"]');
+    await badge.scrollIntoViewIfNeeded();
+    const c = await badge.boundingBox();
+    await drag([c.x + c.width / 2, c.y + c.height / 2], at(0.7, 0.9));
+    await drag(at(0.7, 0.9), at(0.8, 0.9));
     const { score } = (await map()).panels;
     assert.ok(Math.abs(score.x - 0.8) < 0.03 && Math.abs(score.y - 0.9) < 0.03, 'Lebensanzeige verschoben');
     await r.beamer.waitForTimeout(300);
@@ -191,6 +211,11 @@ const scenarios = {
     await shot('show');
     await editor.reload();
     assert.ok((await map()).elements.length >= 8, 'nach dem Neuladen noch da');
+    const furniture = (await map()).surfaces.filter((s) => s.role !== 'step').length;
+    await editor.click('.modes button:has-text("Spiel")');
+    await editor.click('button:has-text("Alles leeren")');
+    const empty = await map();
+    assert.deepEqual([empty.elements.length, empty.autoSteps, empty.surfaces.length], [0, false, furniture], 'nur Flächen übrig');
     await r.close();
   },
 

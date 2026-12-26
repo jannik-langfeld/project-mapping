@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IDLE, RADIUS } from '../src/game/arena';
-import { Brawl, HEALTH } from '../src/game/brawl';
+import { Brawl } from '../src/game/brawl';
 import { ELEMENT_TYPES, FIELD, infoOf, type ElementType, type LevelElement } from '../src/game/catalog';
 import { Climb } from '../src/game/climb';
 import { buildLevel, isClear, placeElements, snap } from '../src/game/level';
@@ -8,6 +8,7 @@ import { stepsFor, suggestLevel } from '../src/game/suggest';
 import { Tanks } from '../src/game/tanks';
 import { createSurface, emptyMap, parseMap, type Role, type RoomMap, type Surface } from '../src/model';
 
+const HEALTH = 100;
 const A = 16 / 9;
 const box = (x: number, y: number, w: number, h: number, role: Role = 'solid'): Surface => ({
   ...createSurface('quad', [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }], []), role,
@@ -256,6 +257,68 @@ describe('Elemente', () => {
     g.input('a', { ...IDLE, jumps: 0, shots: 1 });
     run(g, 1.5);
     expect(g.machines!.list.every((m) => m.gone > 0)).toBe(true);
+  });
+});
+
+describe('Einstellungen', () => {
+  it('wirken auf Elemente und überleben das Sichern, Unsinn fliegt heraus', () => {
+    const map = room([]);
+    map.elements = [{ ...element('turret', 0.5, 0.98), set: { hp: 200, damage: 1e9, quatsch: 3 }, color: 'url(x)' }];
+    const [e] = parseMap(JSON.parse(JSON.stringify(map))).elements;
+    expect(e.set).toEqual({ hp: 200, damage: 200 });
+    expect(e.color).toBeUndefined();
+    const height = (power: number): number => {
+      const g = fight(room([], { elements: [{ ...element('trampoline', 0.5, 0.98), set: { power } }] }), 960, 1000);
+      let up = 1080;
+      run(g, 3, () => { up = Math.min(up, g.players[0].y); });
+      return up;
+    };
+    expect(height(0.5)).toBeGreaterThan(height(1) + 100);
+  });
+
+  it('gelten für das ganze Spiel', () => {
+    const { rules } = emptyMap();
+    const g = new Brawl(buildLevel(room([], { rules: { ...rules, lives: 7, health: 250, bot: 0 } }), A, 1), 1);
+    g.join('a');
+    g.start();
+    expect(g.players).toHaveLength(1);
+    expect(g.players[0]).toMatchObject({ lives: 7, hp: 250 });
+    const weak = room([box(0.4, 0.86, 0.2, 0.03)], { autoSteps: false, rules: { ...rules, jump: 0.5 } });
+    expect(buildLevel(weak, A, 1).lost.platforms).toHaveLength(1);
+    expect(buildLevel({ ...weak, rules }, A, 1).lost.platforms).toHaveLength(0);
+  });
+});
+
+describe('Wandsprung', () => {
+  /** Springt abwechselnd zwischen den Wänden, wie man es am Handy täte. */
+  const climb = (surfaces: Surface[], x: number): number => {
+    const g = new Climb(buildLevel(room(surfaces, { autoSteps: false }), A, 1), 1, dice(1));
+    const p = g.join('a')!;
+    run(g, 0.3);
+    p.x = x;
+    let jumps = 0;
+    let high = 1080;
+    g.input('a', { ...IDLE, x: 1, jump: true, jumps });
+    run(g, 6, () => {
+      high = Math.min(high, p.y);
+      const side = p.wall?.side ?? 0;
+      if (p.ground) g.input('a', { ...IDLE, x: 1, jump: true, jumps: ++jumps });
+      else if (side && side !== p.lastWall) g.input('a', { ...IDLE, x: side, jump: true, jumps: ++jumps });
+    });
+    return high;
+  };
+
+  it('geht zwischen zwei Wänden nach oben, an einer allein nicht', () => {
+    const left = box(0.4, 0.3, 0.05, 0.5);
+    const right = box(0.55, 0.3, 0.05, 0.5);
+    expect(climb([{ ...left, points: left.points.map((p) => ({ ...p })) }, { ...right }].map((s) => ({ ...s })), 960)).toBeLessThan(420);
+    expect(climb([{ ...right }], 960)).toBeGreaterThan(650);
+  });
+
+  it('zählt bei der Erreichbarkeit mit', () => {
+    const shaft = [box(0.4, 0.3, 0.05, 0.55), box(0.55, 0.3, 0.05, 0.55)];
+    expect(buildLevel(room(shaft, { autoSteps: false }), A, 1).lost.platforms).toHaveLength(0);
+    expect(buildLevel(room(shaft.slice(1), { autoSteps: false }), A, 1).lost.platforms).toHaveLength(1);
   });
 });
 

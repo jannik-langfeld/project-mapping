@@ -11,8 +11,6 @@ export const SHELLS: Record<ShellId, { name: string; color: string; count: numbe
 };
 const ORDER = Object.keys(SHELLS) as ShellId[];
 
-export const TANK_LIVES = 4;
-export const TURN_TIME = 30;
 const FUEL = 330;
 const SPEED = 1450;
 const GRAVITY = 900;
@@ -55,7 +53,7 @@ export class Tanks extends Arena<Tank> {
 
   protected create(base: Player): Tank {
     return {
-      ...base, lives: this.phase === 'lobby' ? TANK_LIVES : 0, out: this.phase !== 'lobby', angle: 0.7, fuel: 0,
+      ...base, lives: this.phase === 'lobby' ? this.level.rules.tankLives : 0, out: this.phase !== 'lobby', angle: 0.7, fuel: 0,
       shell: 'normal', stock: this.fullStock(), charge: null, lastPower: 0, lastTrail: [],
     };
   }
@@ -73,7 +71,7 @@ export class Tanks extends Arena<Tank> {
     this.active = null;
     this.plan = null;
     for (const p of this.players) {
-      Object.assign(p, { lives: TANK_LIVES, out: false, angle: 0.7, shell: 'normal', stock: this.fullStock(), charge: null, lastPower: 0, lastTrail: [] });
+      Object.assign(p, { lives: this.level.rules.tankLives, out: false, angle: 0.7, shell: 'normal', stock: this.fullStock(), charge: null, lastPower: 0, lastTrail: [] });
     }
   }
 
@@ -112,8 +110,8 @@ export class Tanks extends Arena<Tank> {
     const next = order.find((p) => p.style > from) ?? order[0];
     this.active = next;
     this.stage = 'aim';
-    this.turnTime = TURN_TIME;
-    this.wind = Math.round((this.random() * 2 - 1) * 5) * 36;
+    this.turnTime = this.level.rules.turn;
+    this.wind = Math.round((this.random() * 2 - 1) * 5 * this.level.rules.wind) * 36;
     this.plan = null;
     this.drive = 0;
     this.moved = false;
@@ -315,7 +313,8 @@ export class Tanks extends Arena<Tank> {
         bot.input = { ...IDLE, x: this.random() < 0.5 ? -1 : 1 };
         return;
       }
-      this.plan = { angle: best.angle + (this.random() - 0.5) * 0.09, power: Math.min(1, best.power * (1 + (this.random() - 0.5) * 0.1)), dir: best.dir, wait: 0.8 };
+      const shaky = [1, 2.4, 1, 0.3][this.level.rules.bot];
+      this.plan = { angle: best.angle + (this.random() - 0.5) * 0.09 * shaky, power: Math.min(1, best.power * (1 + (this.random() - 0.5) * 0.1 * shaky)), dir: best.dir, wait: 0.8 };
     }
     const { plan } = this;
     bot.dir = plan.dir;

@@ -20,8 +20,6 @@ export const WEAPONS: Record<WeaponId, Weapon> = {
 };
 const CRATE_WEAPONS = (Object.keys(WEAPONS) as WeaponId[]).filter((w) => w !== 'blaster');
 
-export const LIVES = 3;
-export const HEALTH = 100;
 
 export interface Fighter extends Player {
   hp: number;
@@ -86,7 +84,7 @@ export class Brawl extends Arena<Fighter> {
 
   protected create(base: Player): Fighter {
     return {
-      ...base, hp: HEALTH, lives: this.phase === 'lobby' ? LIVES : 0, out: this.phase !== 'lobby',
+      ...base, hp: this.level.rules.health, lives: this.phase === 'lobby' ? this.level.rules.lives : 0, out: this.phase !== 'lobby',
       weapon: 'blaster', ammo: Infinity, cooldown: 0, respawn: 0, shield: 1.5, hook: null, wantsShot: 0, look: 0, hurtWait: 0,
     };
   }
@@ -112,7 +110,7 @@ export class Brawl extends Arena<Fighter> {
   }
 
   private refill(p: Fighter): void {
-    Object.assign(p, { hp: HEALTH, lives: LIVES, out: false, respawn: 0, shield: 1.5, hook: null, stunned: 0 });
+    Object.assign(p, { hp: this.level.rules.health, lives: this.level.rules.lives, out: false, respawn: 0, shield: 1.5, hook: null, stunned: 0 });
     this.arm(p, 'blaster');
   }
 
@@ -253,12 +251,12 @@ export class Brawl extends Arena<Fighter> {
     if (p.out || p.shield > 0 || this.phase === 'won') return;
     p.hook = null;
     this.shove(p, vx, vy);
-    p.hp -= damage;
+    p.hp -= damage * this.level.rules.damage;
     this.emit('hit', p);
     if (p.hp > 0) return;
     p.hp = 0;
     p.out = true;
-    p.respawn = 1.6;
+    p.respawn = this.level.rules.respawn;
     this.emit('out', p);
     // Beim Aufwärmen in der Lobby kostet nichts ein Leben.
     if (this.phase === 'play') p.lives--;
@@ -273,8 +271,8 @@ export class Brawl extends Arena<Fighter> {
   }
 
   protected heal(p: Fighter, amount: number): boolean {
-    if (p.hp >= HEALTH) return false;
-    p.hp = Math.min(HEALTH, p.hp + amount);
+    if (p.hp >= this.level.rules.health) return false;
+    p.hp = Math.min(this.level.rules.health, p.hp + amount);
     return true;
   }
 
@@ -308,7 +306,7 @@ export class Brawl extends Arena<Fighter> {
       p.respawn -= dt;
       if (p.respawn > 0) continue;
       p.out = false;
-      p.hp = HEALTH;
+      p.hp = this.level.rules.health;
       p.shield = 2;
       p.hook = null;
       this.arm(p, 'blaster');
@@ -375,9 +373,10 @@ export class Brawl extends Arena<Fighter> {
   }
 
   private moveCrates(dt: number): void {
+    const every = this.level.rules.crates;
     this.nextCrate -= dt;
-    if (this.nextCrate <= 0 && this.phase !== 'countdown' && this.phase !== 'won') {
-      this.nextCrate = 4 + this.random() * 3;
+    if (every > 0 && this.nextCrate <= 0 && this.phase !== 'countdown' && this.phase !== 'won') {
+      this.nextCrate = every * (0.75 + this.random() * 0.5);
       if (this.crates.length < 4) {
         const item = this.random() < 0.18 ? 'heart' : CRATE_WEAPONS[Math.floor(this.random() * CRATE_WEAPONS.length)];
         const { box, solids } = this.level;
@@ -404,7 +403,7 @@ export class Brawl extends Arena<Fighter> {
       }
       const taker = this.players.find((p) => !p.out && Math.hypot(p.x - c.x, p.y - c.y) < (RADIUS + 28) * this.size);
       if (!taker) return true;
-      if (c.item === 'heart') taker.hp = Math.min(HEALTH, taker.hp + 50);
+      if (c.item === 'heart') taker.hp = Math.min(this.level.rules.health, taker.hp + 50);
       else this.arm(taker, c.item);
       this.emit('pickup', taker);
       return false;
@@ -481,9 +480,9 @@ export class Brawl extends Arena<Fighter> {
     const jump = step ? step.jump : goal.y < bot.y - 70 ? this.random() < 0.4 : this.random() < 0.12;
     const old = bot.input === IDLE ? { ...IDLE, jumps: 0, shots: 0 } : bot.input;
     const d = distance(bot, enemy);
-    const shoot = d < 1000 && enemy.power?.id !== 'ghost' && this.sees(bot, enemy) && this.random() < 0.32;
+    const shoot = d < 1000 && enemy.power?.id !== 'ghost' && this.sees(bot, enemy) && this.random() < [0, 0.16, 0.32, 0.5][this.level.rules.bot];
     // Mit etwas Streuung, sonst wäre er unschlagbar.
-    const angle = Math.atan2(enemy.y - bot.y, Math.abs(enemy.x - bot.x)) + (this.random() - 0.5) * 0.36;
+    const angle = Math.atan2(enemy.y - bot.y, Math.abs(enemy.x - bot.x)) + (this.random() - 0.5) * [0, 0.7, 0.36, 0.12][this.level.rules.bot];
     bot.input = old;
     this.input(BOT, {
       x: shoot && !step ? Math.sign(enemy.x - bot.x) * 0.5 : x, jump: true, jumps: old.jumps + Number(jump), trigger: false, shots: old.shots + Number(shoot),

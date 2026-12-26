@@ -42,7 +42,12 @@ In Möbelkrieg und Panzerschlacht wechselt der Knopf **Steuerung** am Handy zwis
 3. **Level erstellen** klicken. Noch einmal klicken würfelt neu.
 4. **Elemente** von rechts auf die Flächen ziehen, verschieben, umdrehen oder löschen.
 5. **Hilfslinien** setzen, wo Figuren stehen sollen. Was nicht erreichbar ist, pulsiert rot.
-6. **Anzeigen** wie Leben und QR-Code an einen freien Platz ziehen.
+   Eine vorhandene Hilfslinie oder Stufe lässt sich anklicken und verschieben.
+6. **Anzeigen** wie Leben und QR-Code rechts aus der Auswahl auf einen freien Platz ziehen.
+7. **Rechtsklick** auf Element, Fläche oder Anzeige öffnet deren Einstellungen, etwa Windstärke, Leben, Größe und Farbe.
+8. **Spieleinstellungen** rechts gelten für das ganze Spiel. **Alles leeren** lässt nur die Flächen stehen.
+
+Zwischen zwei nahen Wänden kommt man nach oben, indem man abwechselnd von ihnen abspringt.
 
 Kreise sind Portale und brauchen ein zweites. Rechts lässt sich die Bedeutung jeder Fläche ändern. In der Panzerschlacht zählen nur die Flächen, keine Elemente.
 

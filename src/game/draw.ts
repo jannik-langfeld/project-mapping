@@ -1,6 +1,6 @@
 import { PLAYER_STYLES, RADIUS, type Player } from './arena';
-import { GRENADE_SPEED, HEALTH, lookDirection, WEAPONS, type Brawl, type Fighter } from './brawl';
-import { STARS_TO_WIN, type Climb } from './climb';
+import { GRENADE_SPEED, lookDirection, WEAPONS, type Brawl, type Fighter } from './brawl';
+import type { Climb } from './climb';
 import type { Level, Zone } from './level';
 import { text } from './text';
 import { SHELLS, type Tank, type Tanks } from './tanks';
@@ -204,14 +204,15 @@ export function drawParticles(ctx: Ctx, list: Particle[]): void {
 }
 
 export function drawScores(ctx: Ctx, game: Climb): void {
-  const gap = 250;
+  const { stars } = game.level.rules;
+  const gap = stars * 40 + 50;
   const x0 = -((game.players.length - 1) * gap) / 2;
   game.players.forEach((p, i) => {
     const { color } = PLAYER_STYLES[p.style];
     const x = x0 + i * gap;
-    for (let k = 0; k < STARS_TO_WIN; k++) {
+    for (let k = 0; k < stars; k++) {
       ctx.beginPath();
-      ctx.arc(x + (k - (STARS_TO_WIN - 1) / 2) * 40, 0, 13, 0, Math.PI * 2);
+      ctx.arc(x + (k - (stars - 1) / 2) * 40, 0, 13, 0, Math.PI * 2);
       ctx.fillStyle = k < p.score ? color : 'rgba(0,0,0,.6)';
       ctx.fill();
       ctx.strokeStyle = color;
@@ -301,7 +302,7 @@ export function drawFighters(ctx: Ctx, game: Brawl, t: number): void {
     const y = p.y - r * 1.75;
     ctx.fillStyle = 'rgba(0,0,0,.75)';
     ctx.fillRect(p.x - w / 2 - 3, y - 3, w + 6, 13);
-    const health = p.hp / HEALTH;
+    const health = p.hp / game.level.rules.health;
     ctx.fillStyle = health > 0.5 ? '#6cf07a' : health > 0.25 ? '#ffd23c' : '#ff4a3c';
     ctx.fillRect(p.x - w / 2, y, w * health, 7);
   }
@@ -381,7 +382,8 @@ export function drawBattle(ctx: Ctx, game: Brawl, t: number): void {
   }
 }
 
-export function drawLives(ctx: Ctx, game: Brawl | Tanks, max: number): void {
+export function drawLives(ctx: Ctx, game: Brawl | Tanks): void {
+  const max = game.id === 'brawl' ? game.level.rules.lives : game.level.rules.tankLives;
   const gap = max * 52 + 74;
   const x0 = -((game.players.length - 1) * gap) / 2;
   game.players.forEach((p, i) => {

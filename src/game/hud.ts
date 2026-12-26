@@ -52,15 +52,18 @@ export function onPanel(ctx: CanvasRenderingContext2D, spot: PanelSpot, width: n
 export function drawPanelFrames(ctx: CanvasRenderingContext2D, panels: Panels, width: number, height: number, active: PanelId | null, tanks: boolean): void {
   for (const { id, name, w, h, sample } of PANELS) {
     if (id === 'turn' && !tanks) continue;
+    // Nur die gewählte Anzeige deckt etwas zu, von den anderen genügt ein blasser Rahmen.
+    const on = id === active;
     onPanel(ctx, panels[id], width, height, () => {
+      ctx.globalAlpha = on ? 1 : 0.35;
       ctx.fillStyle = 'rgba(8,12,20,.72)';
-      ctx.fillRect(-w / 2, -h / 2, w, h);
+      if (on) ctx.fillRect(-w / 2, -h / 2, w, h);
       ctx.setLineDash([16, 10]);
       ctx.strokeStyle = id === active ? '#22e0ff' : 'rgba(255,255,255,.7)';
       ctx.lineWidth = id === active ? 6 : 3;
       ctx.strokeRect(-w / 2, -h / 2, w, h);
       ctx.setLineDash([]);
-      text(ctx, sample, 0, id === 'qr' ? -h / 2 + 50 : -4, Math.min(90, h * (id === 'qr' ? 0.1 : 0.5)));
+      if (on) text(ctx, sample, 0, id === 'qr' ? -h / 2 + 50 : -4, Math.min(90, h * (id === 'qr' ? 0.1 : 0.5)));
       text(ctx, name, 0, h / 2 + 22, 26, '#22e0ff');
     });
   }
