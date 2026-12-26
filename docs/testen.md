@@ -1,0 +1,20 @@
+# Testen und veröffentlichen
+
+| Befehl | Prüft | Dauer |
+| --- | --- | --- |
+| `npm test` | Rechnen, Regeln, Protokoll (`core.test.ts`, `game.test.ts`) | unter 1 s |
+| `npm run build` | Typen und die fertige Datei | wenige Sekunden |
+| `npm run e2e` | Browser mit simulierten Handys, vorher bauen | etwa 45 s |
+| `npm run e2e -- krieg` | nur einen Ablauf | 5 bis 20 s |
+
+Abläufe in `test/e2e/run.mjs`: `controller` (alle drei Controller, mehrere Finger, quer und gedreht), `klettern` (Beitritt, volles Spiel, Neuladen), `krieg` (Tastatur gegen Computer), `panzer` (Zugwechsel). Aufbau und Hilfen für Handys stehen in `setup.mjs`. Webseite und Vermittler startet der Test selbst. Bilder liegen in `/tmp/project-mapping-shots`, änderbar mit `SHOTS`.
+
+Playwright ist absichtlich keine Abhängigkeit und muss auf dem Rechner vorhanden sein. Die GitHub-Prüfung führt nur `npm test` und den Bau aus, also `e2e` vor dem Push selbst starten.
+
+## Veröffentlichen
+
+Push auf `main` → `.github/workflows/pages.yml` prüft, baut und stellt auf GitHub Pages. Bau und Veröffentlichung sind getrennte Jobs, damit sich die Veröffentlichung allein wiederholen lässt.
+
+## Nicht simulierbar
+
+Echte Handys im WLAN, Sensoren am iPhone, der öffentliche PeerJS-Dienst und die Verzögerung am Beamer. Das nach Änderungen daran ausdrücklich als ungetestet melden.

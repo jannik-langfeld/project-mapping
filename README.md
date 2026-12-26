@@ -48,6 +48,4 @@ npm test
 npm run build   # dist/index.html, eine einzelne Datei, läuft auch per Doppelklick
 ```
 
-Handys lokal testen: `npx peerjs --host 127.0.0.1 --port 9000 --path /` starten und die Seite mit `?broker=127.0.0.1:9000` öffnen.
-
-Neue Animationen kommen als Eintrag in `src/effects.ts` dazu.
+`npm run e2e` spielt die Spiele mit simulierten Handys im Browser durch. Wie der Code aufgebaut ist, steht in [CLAUDE.md](CLAUDE.md) und `docs/`.

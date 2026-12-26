@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "node test/e2e/run.mjs"
   },
   "devDependencies": {
     "peer": "^1.0.2",
