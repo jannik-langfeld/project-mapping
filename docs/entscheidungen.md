@@ -20,6 +20,7 @@
 | Spielfeld eingrenzen ist Schritt 1 | der Boden des Beamerbilds muss nicht der Boden des Levels sein |
 | Unerreichbares pulsiert rot, Hilfslinien frei setzbar | ausdrücklich gewünscht |
 | Anzeigen frei platzierbar | ausdrücklich gewünscht, auch außerhalb des Spielfelds |
+| Handy-Scan rechnet auf dem Handy | kein Video übers Netz, nur vier Ecken gehen zum Beamer |
 - **Look der Spiele:** düsteres Sci-Fi, dunkles Metall mit Neonkanten, nichts Kindliches (Wunsch von Patrick). Nur Leuchtendes trägt die Form, denn Schwarz ist am Beamer unsichtbar.
 
 ## Offen
@@ -32,4 +33,4 @@
 2. Level mit dem Handy bearbeiten, ohne zum Laptop zu laufen. Weitere Elemente: Leiter, Seilrutsche, Schalter mit Türen, sprengbare Wände, Eis, Endgegner.
 3. Große Show: rund 30 Animationen, eigene Bilder und Videos, Musik, gespeicherte Karte nach dem Umstellen wieder anpassen.
 4. Baukasten für eigene Spiele ohne Code.
-5. Raum mit dem Handy scannen.
+5. Handy-Scan: scannen, antippen und Ecken ziehen ist fertig. Danach Vorschläge für alle Möbel auf einmal und die Karte nach dem Umstellen neu ausrichten.

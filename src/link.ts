@@ -1,6 +1,8 @@
 import type { PanelId } from './game/hud';
 import type { GameId, GameStatus } from './game/session';
+import type { Vec2 } from './geometry';
 import type { RoomMap } from './model';
+import type { ScanStatus } from './scan/session';
 
 /** Was das Beamerfenster zeigen soll. */
 export interface Frame {
@@ -14,10 +16,15 @@ export interface Frame {
   game: { id: GameId; size: number } | null;
   /** Gesetzt, während die Anzeigen verschoben werden. */
   panels: { active: PanelId | null } | null;
+  /** Flächen werden gerade mit dem Handy gescannt; ein laufendes Spiel pausiert so lange. */
+  scan: boolean;
 }
 
 export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'start' } | { type: 'key'; key: string; down: boolean };
-export type ToEditor = { type: 'hello'; width: number; height: number; fullscreen: boolean; game: GameStatus | null };
+export type ToEditor =
+  | { type: 'hello'; width: number; height: number; fullscreen: boolean; game: GameStatus | null; scan: ScanStatus | null }
+  /** Neue Fläche vom Handy-Scan. */
+  | { type: 'scanned'; points: Vec2[] };
 
 /** Als lokale Datei geöffnete Seiten haben keine Herkunft; dort zählt nur der Absender. */
 export const targetOrigin = location.protocol === 'file:' ? '*' : location.origin;

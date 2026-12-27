@@ -239,6 +239,91 @@ const scenarios = {
     await r.close();
   },
 
+  /** Handy-Scan mit nachgebauter Kamera: Sie filmt das echte Beamerfenster an einer Wand mit einem Bild. */
+  async scan(env) {
+    const r = await room(env, 'Regalklettern');
+    await r.beamer.setViewportSize({ width: 960, height: 540 });
+    await r.editor.click('button:has-text("Mit dem Handy scannen")');
+    const code = await until(() => r.beamer.evaluate(() => sessionStorage['project-mapping-scan']), 'Scan bereit');
+    await r.editor.waitForSelector('.scan-box canvas:not([hidden])');
+    await r.shot('scan-start');
+    const context = await env.browser.newContext({ viewport: PORTRAIT, hasTouch: true });
+    const phone = await context.newPage();
+    phone.on('pageerror', (e) => r.errors.push(`Scan: ${e.message}`));
+    // Bild an der Wand in Anteilen des Beamerbilds; die Kamera sieht alles verkleinert und leicht verdreht.
+    const PICTURE = [0.55, 0.3, 0.2, 0.3];
+    await phone.addInitScript(([x, y, w, h]) => {
+      const camera = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+      const ctx = camera.getContext('2d');
+      ctx.fillRect(0, 0, 1280, 720);
+      window.VIEW = [0.95, 0.06, -0.05, 0.93, 170, 60];
+      window.film = async (data) => {
+        const image = new Image();
+        image.src = data;
+        await image.decode();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 1280, 720);
+        ctx.setTransform(...window.VIEW);
+        ctx.drawImage(image, 0, 0, 960, 540);
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = '#c8c4bc';
+        ctx.fillRect(0, 0, 960, 540);
+        ctx.fillStyle = '#7a5a48';
+        ctx.fillRect(x * 960, y * 540, w * 960, h * 540);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = '#141414';
+        ctx.fillRect(-300, -300, 1600, 1200);
+        ctx.globalCompositeOperation = 'source-over';
+      };
+      navigator.mediaDevices.getUserMedia = async () => camera.captureStream(30);
+    }, PICTURE);
+    await phone.goto(`${env.url}#scan=${code}`);
+    let filming = true;
+    const film = (async () => {
+      while (filming) {
+        const shot = await r.beamer.screenshot({ type: 'jpeg', quality: 90 });
+        await phone.evaluate((d) => window.film(d), `data:image/jpeg;base64,${shot.toString('base64')}`);
+      }
+    })();
+    const words = () => phone.textContent('.words');
+    try {
+      await phone.click('button:has-text("Kamera starten")');
+      await phone.click('button:has-text("Scan starten")');
+      await phone.waitForTimeout(1500);
+      await phone.screenshot({ path: `${SHOTS}/scan-kamera.png` });
+      await until(async () => { const t = await words(); assert.ok(!t.includes('nicht geklappt'), t); return t.includes('Tippe auf ein Möbel'); }, 'Scan fertig', 90000);
+    } finally {
+      filming = false;
+      await film;
+    }
+    const [x, y, w, h] = PICTURE;
+    const at = await phone.evaluate(([px, py]) => {
+      const [a, b, c, d, e, f] = window.VIEW;
+      const box = document.querySelector('.view canvas').getBoundingClientRect();
+      const k = Math.min(box.width / 1280, box.height / 720);
+      return [box.x + (box.width - 1280 * k) / 2 + (a * px + c * py + e) * k, box.y + (box.height - 720 * k) / 2 + (b * px + d * py + f) * k];
+    }, [(x + w / 2) * 960, (y + h / 2) * 540]);
+    await phone.touchscreen.tap(...at);
+    await until(async () => (await words()).includes('Passt der Umriss'), 'Umriss gefunden');
+    await phone.screenshot({ path: `${SHOTS}/scan-foto.png` });
+    await r.beamer.waitForTimeout(200);
+    await r.shot('scan-umriss');
+    await phone.click('button:has-text("Übernehmen")');
+    await until(async () => (await words()).includes('übernommen'), 'Bestätigung vom Beamer');
+    const added = await r.editor.evaluate(() => { const s = JSON.parse(localStorage['project-mapping']); return s.maps[s.current].surfaces.at(-1); });
+    assert.equal(added.kind, 'quad');
+    [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].forEach(([px, py], i) => {
+      const p = added.points[i];
+      assert.ok(Math.abs(p.x - px) < 0.008 && Math.abs(p.y - py) < 0.008, `Ecke ${i}: ${JSON.stringify(p)} statt ${px}/${py}`);
+    });
+    await r.editor.screenshot({ path: `${SHOTS}/scan-editor.png` });
+    await r.editor.click('.scan-box button:has-text("Fertig")');
+    await until(async () => (await r.players()).length === 0 && r.editor.locator('.scan-box').isHidden(), 'Scan zu');
+    await context.close();
+    await r.close();
+  },
+
   /** Reihum: Schuss mit Controller 1, danach ist das andere Handy dran. */
   async panzer(env) {
     const r = await room(env, 'Panzerschlacht');

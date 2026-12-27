@@ -12,6 +12,8 @@
 
 Der öffentliche PeerJS-Dienst vermittelt nur den ersten Kontakt, danach läuft WebRTC direkt. Eingaben nutzen einen eigenen Kanal ohne Reihenfolge und ohne Wiederholung (`INPUT_CHANNEL`). Deshalb steckt in jeder Nachricht der ganze Zustand, und Sprünge und Schüsse sind Zähler: Ein verlorenes Paket schadet nicht. Der Code liegt in `sessionStorage`, Handys finden nach dem Neuladen des Beamerfensters zurück. Das Handy hat eine feste Kennung und behält seine Farbe.
 
+Der Handy-Scan nutzt denselben `Host` mit eigenem Code und eigener Handyseite, siehe `docs/scan.md`.
+
 ## Controller
 
 | | Laufen | Springen | Zielen | Schießen |
