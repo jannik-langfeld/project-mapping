@@ -7,6 +7,7 @@
 | `game/level.ts` | `buildLevel`: feste Möbel, Bretter, Spielfeld, ergänzte Stufen, Erreichbarkeit; `snap` und `placeElements` |
 | `game/machines.ts` | Verhalten der Elemente (`Machines.run`), Fähigkeiten (`POWERS`), Geschosse der Gegner |
 | `game/gear.ts` | Zeichnet Elemente, auf der Wand, in der Vorschau und als Symbol |
+| `game/style.ts` | Look aller Spiele: Farben (`STYLE`) und Bausteine (`plate`, `neon`, `lamp`, `flame`, `smoke`) |
 | `game/suggest.ts` | Der Knopf „Level erstellen“ |
 | `game/hud.ts` | Verschiebbare Anzeigen: Leben, Wind, Countdown, QR-Code |
 

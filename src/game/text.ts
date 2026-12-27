@@ -1,5 +1,7 @@
+import { STYLE } from './style';
+
 export function text(ctx: CanvasRenderingContext2D, words: string, x: number, y: number, px: number, color = '#fff', align: CanvasTextAlign = 'center'): void {
-  ctx.font = `800 ${px}px 'Segoe UI', system-ui, sans-serif`;
+  ctx.font = `800 ${px}px ${STYLE.font}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';

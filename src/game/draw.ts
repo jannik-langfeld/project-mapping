@@ -3,10 +3,10 @@ import { GRENADE_SPEED, lookDirection, WEAPONS, type Brawl, type Fighter } from 
 import type { Climb } from './climb';
 import type { Level, Zone } from './level';
 import { text } from './text';
+import { chip, fade, flame, glow, lamp, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from './style';
 import { SHELLS, type Tank, type Tanks } from './tanks';
 
-type Ctx = CanvasRenderingContext2D;
-
+const outline = (z: Pick<Zone, 'outline'>): Path2D => poly(z.outline.flatMap((p) => [p.x, p.y]));
 const trace = (ctx: Ctx, z: Zone): void => {
   ctx.beginPath();
   z.outline.forEach((p) => ctx.lineTo(p.x, p.y));
@@ -17,29 +17,32 @@ const trace = (ctx: Ctx, z: Zone): void => {
 export function drawLevel(ctx: Ctx, level: Level, size: number, t: number, marks = false): void {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.beginPath();
-  level.field.forEach((p) => ctx.lineTo(p.x, p.y));
-  ctx.closePath();
-  ctx.strokeStyle = 'rgba(255,255,255,.28)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  ctx.strokeStyle = fade(STYLE.edge, 0.3);
+  ctx.lineWidth = 2;
+  ctx.stroke(outline({ outline: level.field }));
   // Feste Möbel bekommen rundum eine Kante, damit man sieht, dass dort nichts durchkommt.
   for (const s of level.solids) {
     if (s.field) continue;
-    trace(ctx, { outline: s.outline, center: s.outline[0] });
-    ctx.fillStyle = 'rgba(10,14,24,.45)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.55)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    const shape = outline(s);
+    ctx.fillStyle = 'rgba(8,12,20,.5)';
+    ctx.fill(shape);
+    neon(ctx, shape, fade(STYLE.edge, 0.55), 2, false);
   }
   for (const z of level.lava) {
-    trace(ctx, z);
-    ctx.fillStyle = `rgba(255,50,0,${0.38 + 0.12 * Math.sin(t * 4)})`;
-    ctx.fill();
-    ctx.strokeStyle = '#ff5a1f';
-    ctx.lineWidth = 5;
-    ctx.stroke();
+    const shape = outline(z);
+    ctx.save();
+    ctx.clip(shape);
+    ctx.fillStyle = `rgba(150,22,0,${0.55 + 0.1 * Math.sin(t * 2)})`;
+    ctx.fill(shape);
+    const [x0, y0] = [Math.min(...z.outline.map((p) => p.x)), Math.min(...z.outline.map((p) => p.y))];
+    const [w, h] = [2 * (z.center.x - x0), 2 * (z.center.y - y0)];
+    // Glutblasen und Funken, die in der Fläche aufsteigen
+    for (let i = 0; i < 16; i++) {
+      const k = (t * (0.08 + (i % 4) * 0.03) + i * 0.37) % 1;
+      glow(ctx, x0 + ((i * 0.618) % 1) * w + Math.sin(t + i) * 12, y0 + h * (1 - k), 30 + (i % 5) * 16, i % 3 ? STYLE.fire : STYLE.hot, Math.sin(k * Math.PI) * 0.8);
+    }
+    ctx.restore();
+    neon(ctx, shape, STYLE.fire, 3.5);
   }
   level.portals.forEach((z, i) => {
     const on = level.portals.length > 1;
@@ -51,34 +54,33 @@ export function drawLevel(ctx: Ctx, level: Level, size: number, t: number, marks
       ctx.globalAlpha = on ? 1 - f : 0.15;
       ctx.beginPath();
       ctx.arc(z.center.x, z.center.y, (1 - f) * 190, 0, Math.PI * 2);
-      ctx.strokeStyle = i % 2 ? '#ff8bf0' : '#8bb8ff';
-      ctx.lineWidth = 9;
+      ctx.strokeStyle = i % 2 ? '#d65bff' : '#3f8cff';
+      ctx.lineWidth = 7;
       ctx.stroke();
     }
     ctx.restore();
-    trace(ctx, z);
-    ctx.strokeStyle = on ? '#c9b3ff' : 'rgba(201,179,255,.4)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    neon(ctx, outline(z), on ? '#a98bff' : '#a98bff55', 3.5, on);
   });
   for (const p of level.platforms) {
-    ctx.beginPath();
-    ctx.moveTo(p.a.x, p.a.y);
-    ctx.lineTo(p.b.x, p.b.y);
-    if (p.helper) {
-      ctx.strokeStyle = 'rgba(120,190,255,.35)';
-      ctx.lineWidth = 18 * size;
-      ctx.stroke();
-      ctx.strokeStyle = '#a9d8ff';
-      ctx.lineWidth = 5 * size;
-    } else {
-      ctx.strokeStyle = 'rgba(255,255,255,.25)';
-      ctx.lineWidth = 14;
-      ctx.stroke();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 5;
+    const edge = poly([p.a.x, p.a.y, p.b.x, p.b.y], false);
+    if (!p.helper) {
+      neon(ctx, edge, STYLE.edge, 4);
+      continue;
     }
-    ctx.stroke();
+    // Stufen und Hilfslinien sind Energiestege zwischen zwei Haltern.
+    const beat = 0.8 + 0.2 * Math.sin(t * 3 + p.a.x);
+    ctx.globalAlpha = beat;
+    neon(ctx, edge, STYLE.step, 4 * size);
+    ctx.globalAlpha = 1;
+    const angle = Math.atan2(p.b.y - p.a.y, p.b.x - p.a.x);
+    for (const [end, s] of [[p.a, 1], [p.b, -1]] as const) {
+      ctx.save();
+      ctx.translate(end.x, end.y);
+      ctx.rotate(angle);
+      ctx.scale(s * size, size);
+      plate(ctx, poly([0, -3, 13, -3, 9, 10, 0, 6]), -3, 10, STYLE.step);
+      ctx.restore();
+    }
   }
   if (marks) drawLost(ctx, level, size, t);
 }
@@ -106,101 +108,103 @@ function drawLost(ctx: Ctx, level: Level, size: number, t: number): void {
   ctx.restore();
 }
 
+/** Der Stern: ein Splitter, der von innen leuchtet, mit kreisendem Ring. */
 export function drawStar(ctx: Ctx, x: number, y: number, r: number, t: number): void {
   ctx.save();
   ctx.translate(x, y + Math.sin(t * 3) * 5);
-  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.6);
-  glow.addColorStop(0, 'rgba(255,220,90,.65)');
-  glow.addColorStop(1, 'rgba(255,220,90,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(-r * 2.6, -r * 2.6, r * 5.2, r * 5.2);
-  ctx.rotate(Math.sin(t * 1.7) * 0.25);
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-    const k = i % 2 ? r * 0.48 : r;
-    ctx.lineTo(Math.cos(a) * k, Math.sin(a) * k);
-  }
-  ctx.closePath();
-  ctx.fillStyle = '#ffe14a';
-  ctx.fill();
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 4;
-  ctx.stroke();
+  const color = STYLE.gold;
+  glow(ctx, 0, 0, r * 3, color, 0.7);
+  for (let i = 0; i < 2; i++) neon(ctx, ring(0, 0, r * 1.45, t * 2 + i * Math.PI, t * 2 + i * Math.PI + 1.8, r * 0.5), color, r * 0.08, false);
+  const turn = Math.sin(t * 1.3) * 0.2 - Math.PI / 2;
+  const star = poly(Array.from({ length: 8 }, (_, i) => {
+    const k = i % 2 ? r * 0.3 : i % 4 ? r * 0.85 : r * 1.3;
+    return [Math.cos(turn + (i / 8) * TAU) * k, Math.sin(turn + (i / 8) * TAU) * k];
+  }).flat());
+  ctx.fillStyle = color;
+  ctx.fill(star);
+  neon(ctx, star, color, r * 0.1);
+  glow(ctx, 0, 0, r * 0.7, '#ffffff', 1);
   ctx.restore();
 }
 
+/** Soldat im Kampfanzug: dunkle Panzerung, Kanten, Visier und Schal in der Spielerfarbe. */
 export function drawPlayer(ctx: Ctx, p: Player, size: number, t: number): void {
-  const r = RADIUS * size;
   const { color } = PLAYER_STYLES[p.style];
-  const running = p.ground && Math.abs(p.vx) > 30;
-  const squash = p.ground ? 1 + (running ? Math.sin(t * 22) * 0.06 : Math.sin(t * 3 + p.style) * 0.03) : 1 + Math.min(0.2, Math.abs(p.vy) / 5000);
+  const speed = Math.abs(p.vx) / size;
+  const running = p.ground !== null && speed > 30;
   const dizzy = p.stunned > 0;
+  const lean = Math.max(-0.22, Math.min(0.22, (p.vx / size) * 0.00045)) * p.dir;
+  // Schritte hängen am Weg, damit die Füße nicht rutschen.
+  const step = (p.x / size) * 0.062 * p.dir;
+  const breath = running || !p.ground ? 0 : Math.sin(t * 2.5 + p.style) * 0.6;
   ctx.save();
-  ctx.translate(p.x, p.y + r);
-  ctx.scale(1 / squash, squash);
-  ctx.translate(0, -r);
-  // Füße
-  ctx.fillStyle = color;
-  const swing = running ? Math.sin(t * 22) * r * 0.35 : 0;
-  for (const side of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(side * r * 0.42 + side * swing, r * 0.88, r * 0.28, r * 0.18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(side * r * 0.55, -r * 0.78, r * 0.26, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.translate(p.x, p.y);
+  ctx.scale((size * RADIUS) / 26, (size * RADIUS) / 26);
+  ctx.scale(p.dir, 1);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Schal weht gegen die Bewegung.
+  const wind = Math.min(1, speed / 400);
+  const tail: number[] = [-3, -11];
+  for (let i = 1; i <= 5; i++) tail.push(-3 - i * (3 + wind * 4), -11 + i * (4.5 - wind * 4.2) - Math.max(-14, Math.min(14, p.vy * 0.012)) * (i / 5) + Math.sin(t * 9 - i * 1.1) * (1 + wind * 2));
+  neon(ctx, poly(tail, false), color, 3.6, false);
+  const leg = (phase: number, front: boolean): void => {
+    let foot = [front ? 6 : -6, 25];
+    if (running) foot = [Math.sin(phase) * 15, 25 - Math.max(0, Math.cos(phase)) * 10];
+    else if (!p.ground) foot = front ? [10, p.vy < 0 ? 14 : 21] : [-8, p.vy < 0 ? 24 : 18];
+    const knee = [foot[0] * 0.45 + 5.5, (6 + foot[1]) / 2];
+    const limb = poly([0, 6, ...knee, ...foot], false);
+    ctx.strokeStyle = fade(color, front ? 1 : 0.55);
+    ctx.lineWidth = 9.5;
+    ctx.stroke(limb);
+    ctx.strokeStyle = front ? '#2a3347' : '#151b28';
+    ctx.lineWidth = 6.5;
+    ctx.stroke(limb);
+    ctx.strokeStyle = fade(color, front ? 1 : 0.55);
+    ctx.lineWidth = 4;
+    ctx.stroke(poly([foot[0] - 2, foot[1] - 0.5, foot[0] + 5, foot[1] - 0.5], false));
+  };
+  leg(step + Math.PI, false);
+  leg(step, true);
+  ctx.translate(0, 6);
+  ctx.rotate(lean + (dizzy ? Math.sin(t * 14) * 0.2 : 0));
+  ctx.translate(0, -6 + breath);
+  // Rückenmodul, Rumpf, Schulter
+  plate(ctx, chip(-14, -11, 8, 15, 2), -11, 4, fade(color, 0.6), STYLE.dark);
+  plate(ctx, poly([-9, -13, 9, -13, 11, -5, 6, 8, -6, 8, -10, -4]), -13, 8, color);
+  neon(ctx, poly([1, -8, 6, -8, 3, -1]), color, 1.4);
+  // Helm mit Visier
+  plate(ctx, poly([-9, -15, -11, -24, -6, -32, 3, -33, 10, -28, 11, -20, 7, -14]), -33, -14, color);
+  const visor = poly([1, -27, 10.5, -26, 11.5, -20.5, 3, -21]);
+  const blink = dizzy ? Math.sin(t * 40) > 0 : true;
+  ctx.fillStyle = blink ? color : '#10141f';
+  ctx.fill(visor);
+  if (blink) {
+    glow(ctx, 9, -23.5, 15, color, 0.7);
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fill(poly([4, -26, 10, -25.4, 10.4, -23.6, 4.4, -24]));
   }
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0,0,0,.55)';
-  ctx.lineWidth = r * 0.09;
-  ctx.stroke();
-  // Gesicht
-  const look = p.dir * r * 0.2;
-  const blink = (t * 0.37 + p.style * 0.3) % 1 < 0.03;
-  for (const side of [-1, 1]) {
-    const ex = look + side * r * 0.32;
-    if (dizzy) {
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = r * 0.12;
-      ctx.beginPath();
-      ctx.moveTo(ex - r * 0.15, -r * 0.3);
-      ctx.lineTo(ex + r * 0.15, 0);
-      ctx.moveTo(ex + r * 0.15, -r * 0.3);
-      ctx.lineTo(ex - r * 0.15, 0);
-      ctx.stroke();
-      continue;
-    }
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.ellipse(ex, -r * 0.15, r * 0.24, blink ? r * 0.03 : r * 0.28, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (blink) continue;
-    ctx.fillStyle = '#111';
-    ctx.beginPath();
-    ctx.arc(ex + p.dir * r * 0.08, -r * 0.13, r * 0.13, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.strokeStyle = '#111';
-  ctx.lineWidth = r * 0.09;
-  ctx.beginPath();
-  if (!p.ground && !dizzy) ctx.arc(look, r * 0.35, r * 0.14, 0, Math.PI * 2);
-  else ctx.arc(look, r * 0.2, r * 0.24, 0.2, Math.PI - 0.2);
-  ctx.stroke();
   ctx.restore();
 }
 
 export interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
 
+/** Funken: helle Striche in Flugrichtung, die ausglühen. */
 export function drawParticles(ctx: Ctx, list: Particle[]): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.globalCompositeOperation = 'lighter';
   for (const p of list) {
+    const streak = poly([p.x, p.y, p.x - p.vx * 0.045, p.y - p.vy * 0.045], false);
     ctx.globalAlpha = Math.min(1, p.life * 2);
-    ctx.fillStyle = p.color;
-    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    ctx.strokeStyle = fade(p.color.length === 4 ? '#ffffff' : p.color, 0.3);
+    ctx.lineWidth = p.size;
+    ctx.stroke(streak);
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = p.size * 0.35;
+    ctx.stroke(streak);
   }
-  ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
 export function drawScores(ctx: Ctx, game: Climb): void {
@@ -211,30 +215,28 @@ export function drawScores(ctx: Ctx, game: Climb): void {
     const { color } = PLAYER_STYLES[p.style];
     const x = x0 + i * gap;
     for (let k = 0; k < stars; k++) {
-      ctx.beginPath();
-      ctx.arc(x + (k - (stars - 1) / 2) * 40, 0, 13, 0, Math.PI * 2);
+      const cell = ngon(x + (k - (stars - 1) / 2) * 40, 0, 15, 6, Math.PI / 2);
       ctx.fillStyle = k < p.score ? color : 'rgba(0,0,0,.6)';
-      ctx.fill();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      ctx.fill(cell);
+      neon(ctx, cell, k < p.score ? color : fade(color, 0.5), 2, k < p.score);
     }
   });
 }
 
-const TAU = Math.PI * 2;
-
-function drawHeart(ctx: Ctx, x: number, y: number, r: number, color: string, full = true): void {
-  ctx.beginPath();
-  ctx.moveTo(x, y + r);
-  ctx.bezierCurveTo(x - r * 1.7, y - r * 0.1, x - r * 0.9, y - r * 1.3, x, y - r * 0.4);
-  ctx.bezierCurveTo(x + r * 0.9, y - r * 1.3, x + r * 1.7, y - r * 0.1, x, y + r);
-  ctx.fillStyle = full ? color : 'rgba(0,0,0,.6)';
-  ctx.fill();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
-  ctx.stroke();
+/** Ein Leben: schräge Energiezelle, verbraucht nur noch als Umriss. */
+function drawCell(ctx: Ctx, x: number, y: number, color: string, full: boolean): void {
+  const cell = poly([x - 13, y - 19, x + 21, y - 19, x + 13, y + 19, x - 21, y + 19]);
+  ctx.fillStyle = full ? fade(color, 0.8) : 'rgba(0,0,0,.6)';
+  ctx.fill(cell);
+  neon(ctx, cell, full ? color : fade(color, 0.4), 2, full);
+  if (!full) return;
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.fill(poly([x - 11, y - 15, x + 16, y - 15, x + 14.5, y - 8, x - 12.5, y - 8]));
 }
+const cross = (x: number, y: number, r: number): Path2D => {
+  const a = r * 0.34;
+  return poly([x - a, y - r, x + a, y - r, x + a, y - a, x + r, y - a, x + r, y + a, x + a, y + a, x + a, y + r, x - a, y + r, x - a, y + a, x - r, y + a, x - r, y - a, x - a, y - a]);
+};
 
 /** Waffe in der Hand, zeigt in Zielrichtung. */
 function drawWeapon(ctx: Ctx, p: Fighter, size: number): void {
@@ -247,21 +249,49 @@ function drawWeapon(ctx: Ctx, p: Fighter, size: number): void {
   ctx.rotate(angle);
   if (Math.abs(angle) > Math.PI / 2) ctx.scale(1, -1);
   ctx.translate(kick, 0);
-  const long = p.weapon === 'bazooka' || p.weapon === 'laser' ? 1.9 : p.weapon === 'grenade' ? 1.1 : 1.5;
-  const thick = p.weapon === 'bazooka' || p.weapon === 'confetti' ? 0.55 : 0.32;
-  ctx.fillStyle = WEAPONS[p.weapon].color;
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = r * 0.1;
-  ctx.beginPath();
-  if (p.weapon === 'grenade') ctx.arc(r * 0.95, 0, r * 0.34, 0, TAU);
-  else ctx.rect(r * 0.25, (-thick * r) / 2, long * r - r * 0.25, thick * r);
-  ctx.fill();
-  ctx.stroke();
-  if (p.weapon !== 'grenade') {
-    ctx.beginPath();
-    ctx.rect(r * 0.4, 0, r * 0.25, r * 0.45);
-    ctx.fill();
-    ctx.stroke();
+  const { color } = WEAPONS[p.weapon];
+  const own = PLAYER_STYLES[p.style].color;
+  ctx.scale(r / 26, r / 26);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const arm = (x: number, y: number): void => {
+    const limb = poly([-5, -8, x * 0.45, 5, x, y], false);
+    for (const [c, w] of [[own, 8], ['#2a3347', 5.2]] as const) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w;
+      ctx.stroke(limb);
+    }
+  };
+  if (kick && p.weapon !== 'grenade') glow(ctx, 50, 0, 34, STYLE.hot, 1);
+  if (p.weapon === 'grenade') {
+    arm(20, 0);
+    plate(ctx, ngon(25, 0, 9, 8), -9, 9, color, STYLE.dark);
+    lamp(ctx, 25, 0, 3, color);
+  } else if (p.weapon === 'bazooka') {
+    plate(ctx, chip(-16, -9, 58, 15, 3), -9, 6);
+    plate(ctx, poly([42, -11, 50, -14, 50, 11, 42, 8]), -14, 11, color, STYLE.dark);
+    neon(ctx, poly([-6, -2, 34, -2], false), color, 2.2);
+    arm(16, 8);
+  } else if (p.weapon === 'laser') {
+    plate(ctx, poly([2, -6, 28, -6, 34, -2, 34, 4, 2, 6]), -6, 6);
+    for (const y of [-4, 3]) neon(ctx, poly([30, y, 52, y], false), color, 1.8);
+    lamp(ctx, 18, 0, 3.4, color, 0.7);
+    arm(14, 5);
+  } else if (p.weapon === 'confetti') {
+    plate(ctx, chip(2, -6, 24, 12, 3), -6, 6);
+    plate(ctx, poly([26, -5, 46, -13, 46, 13, 26, 5]), -13, 13, color, STYLE.dark);
+    for (const y of [-6, 0, 6]) neon(ctx, poly([30, y * 0.5, 43, y], false), color, 1.5);
+    arm(14, 5);
+  } else if (p.weapon === 'hook') {
+    plate(ctx, chip(2, -6, 30, 12, 3), -6, 6);
+    neon(ctx, ring(14, 0, 4), color, 1.6);
+    if (!p.hook) neon(ctx, poly([42, -9, 50, 0, 42, 9, 46, 0, 32, 0], false), color, 2.4);
+    arm(12, 5);
+  } else {
+    plate(ctx, poly([-6, -5, 30, -6, 30, 3, 12, 4, 9, 12, 3, 12, 4, 4, -6, 6]), -6, 12);
+    plate(ctx, chip(30, -4, 16, 5, 1), -4, 1, STYLE.rim, STYLE.dark);
+    neon(ctx, poly([6, -1.5, 24, -1.5], false), own, 2);
+    arm(18, 5);
   }
   ctx.restore();
   // Ziellinie: bei Granaten als Wurfbogen, sonst gerade.
@@ -285,12 +315,7 @@ export function drawFighters(ctx: Ctx, game: Brawl, t: number): void {
   for (const p of game.players) {
     if (p.out) continue;
     if (p.hook) {
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.hook.x, p.hook.y);
-      ctx.strokeStyle = WEAPONS.hook.color;
-      ctx.lineWidth = 5;
-      ctx.stroke();
+      neon(ctx, poly([p.x, p.y, p.hook.x, p.hook.y], false), WEAPONS.hook.color, 2.5);
     }
     const ghost = p.power?.id === 'ghost';
     ctx.globalAlpha = ghost ? 0.12 : p.shield > 0 && Math.sin(t * 25) > 0 ? 0.35 : 1;
@@ -298,13 +323,16 @@ export function drawFighters(ctx: Ctx, game: Brawl, t: number): void {
     ctx.globalAlpha = 1;
     if (ghost) continue;
     drawWeapon(ctx, p, size);
-    const w = r * 2.2;
-    const y = p.y - r * 1.75;
-    ctx.fillStyle = 'rgba(0,0,0,.75)';
-    ctx.fillRect(p.x - w / 2 - 3, y - 3, w + 6, 13);
+    // Energie als zehn schräge Segmente über dem Helm
     const health = p.hp / game.level.rules.health;
-    ctx.fillStyle = health > 0.5 ? '#6cf07a' : health > 0.25 ? '#ffd23c' : '#ff4a3c';
-    ctx.fillRect(p.x - w / 2, y, w * health, 7);
+    const w = r * 0.24;
+    const y = p.y - r * 1.8;
+    const tone = health > 0.5 ? STYLE.heal : health > 0.25 ? STYLE.gold : STYLE.danger;
+    for (let i = 0; i < 10; i++) {
+      const x = p.x + (i - 5) * w * 1.1;
+      ctx.fillStyle = i < Math.ceil(health * 10) ? tone : 'rgba(60,70,90,.7)';
+      ctx.fill(poly([x + 2, y, x + w + 2, y, x + w - 1, y + 8, x - 1, y + 8]));
+    }
   }
 }
 
@@ -313,47 +341,22 @@ export function drawBattle(ctx: Ctx, game: Brawl, t: number): void {
   const r = RADIUS * size;
   for (const c of game.crates) {
     const h = 24 * size;
-    if (!c.on) {
-      ctx.beginPath();
-      ctx.arc(c.x, c.y - h * 2.2, h * 1.5, Math.PI, 0);
-      ctx.closePath();
-      ctx.fillStyle = '#fff';
-      ctx.fill();
-      ctx.beginPath();
-      for (const s of [-1, 1]) {
-        ctx.moveTo(c.x + s * h * 1.5, c.y - h * 2.2);
-        ctx.lineTo(c.x + s * h * 0.6, c.y - h);
-      }
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    const color = c.item === 'heart' ? '#ff5f7a' : WEAPONS[c.item].color;
-    ctx.fillStyle = '#6b4322';
-    ctx.fillRect(c.x - h, c.y - h, h * 2, h * 2);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 5;
-    ctx.strokeRect(c.x - h, c.y - h, h * 2, h * 2);
-    if (c.item === 'heart') drawHeart(ctx, c.x, c.y, h * 0.55, color);
+    const color = c.item === 'heart' ? STYLE.heal : WEAPONS[c.item].color;
+    if (!c.on) for (const s of [-1, 1]) flame(ctx, c.x + s * h * 0.7, c.y + h, h * 0.45, h * 1.3, t, '#5fb4ff');
+    glow(ctx, c.x, c.y, h * 2.6, color, 0.4);
+    plate(ctx, chip(c.x - h, c.y - h, h * 2, h * 2, h * 0.3), c.y - h, c.y + h, STYLE.rim);
+    for (const s of [-1, 1]) neon(ctx, poly([c.x + s * h * 0.95, c.y - h * 0.55, c.x + s * h * 0.95, c.y + h * 0.55], false), color, 2.5 * size);
+    if (c.item === 'heart') neon(ctx, cross(c.x, c.y, h * 0.5), color, 2.5 * size);
     else {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, h * (0.4 + 0.08 * Math.sin(t * 5)), 0, TAU);
-      ctx.fill();
-      text(ctx, WEAPONS[c.item].name, c.x, c.y - h - (c.on ? 20 : 78 * size), 24, color);
+      lamp(ctx, c.x, c.y, h * (0.24 + 0.04 * Math.sin(t * 5)), color);
+      neon(ctx, ngon(c.x, c.y, h * 0.55, 6, t), color, 2 * size);
+      text(ctx, WEAPONS[c.item].name, c.x, c.y - h - 20, 24, color);
     }
   }
   for (const b of game.beams) {
     ctx.globalAlpha = Math.min(1, b.life * 5);
-    ctx.beginPath();
-    ctx.moveTo(b.a.x, b.a.y);
-    ctx.lineTo(b.b.x, b.b.y);
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = 16;
-    ctx.stroke();
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 5;
-    ctx.stroke();
+    neon(ctx, poly([b.a.x, b.a.y, b.b.x, b.b.y], false), b.color, 6);
+    glow(ctx, b.b.x, b.b.y, 60, b.color, 0.9);
   }
   ctx.globalAlpha = 1;
   for (const s of game.shots) {
@@ -361,23 +364,23 @@ export function drawBattle(ctx: Ctx, game: Brawl, t: number): void {
     ctx.save();
     ctx.translate(s.x, s.y);
     ctx.rotate(s.kind === 'grenade' ? s.age * 12 : Math.atan2(s.vy, s.vx));
-    ctx.beginPath();
+    ctx.lineCap = 'round';
     if (s.kind === 'grenade') {
-      ctx.arc(0, 0, r * 0.38, 0, TAU);
-      ctx.fillStyle = s.age > 1 && Math.sin(s.age * 50) > 0 ? '#fff' : WEAPONS.grenade.color;
+      plate(ctx, ngon(0, 0, r * 0.38, 8), -r * 0.38, r * 0.38, WEAPONS.grenade.color, STYLE.dark);
+      lamp(ctx, 0, 0, r * 0.13, s.age > 1 ? STYLE.danger : WEAPONS.grenade.color, Math.sin(s.age * (s.age > 1 ? 50 : 14)) > 0 ? 1 : 0.2);
     } else if (s.kind === 'rocket') {
-      ctx.moveTo(-r * 0.7, -r * 0.25);
-      ctx.lineTo(r * 0.4, -r * 0.25);
-      ctx.lineTo(r * 0.8, 0);
-      ctx.lineTo(r * 0.4, r * 0.25);
-      ctx.lineTo(-r * 0.7, r * 0.25);
-      ctx.fillStyle = WEAPONS.bazooka.color;
+      ctx.save();
+      ctx.rotate(Math.PI / 2);
+      flame(ctx, 0, r * 0.7, r * 0.4, r * 1.5, t);
+      ctx.restore();
+      plate(ctx, poly([-r * 0.7, -r * 0.25, r * 0.35, -r * 0.22, r * 0.85, 0, r * 0.35, r * 0.22, -r * 0.7, r * 0.25]), -r * 0.25, r * 0.25);
+      neon(ctx, poly([r * 0.1, -r * 0.2, r * 0.1, r * 0.2], false), WEAPONS.bazooka.color, 2.5);
+    } else if (s.kind === 'bullet') {
+      neon(ctx, poly([-r * 0.9, 0, r * 0.4, 0], false), color, r * 0.16);
     } else {
-      const l = s.kind === 'bullet' ? r * 1.1 : r * 0.35;
-      ctx.rect(-l / 2, -r * 0.13, l, r * 0.26);
-      ctx.fillStyle = s.kind === 'bullet' ? color : `hsl(${Math.round(s.vy * 7 + s.vx) % 360} 95% 65%)`;
+      ctx.fillStyle = `hsl(${Math.abs(Math.round(s.vy * 7 + s.vx)) % 60} 100% 62%)`;
+      ctx.fill(poly([-r * 0.3, 0, 0, -r * 0.13, r * 0.3, 0, 0, r * 0.13]));
     }
-    ctx.fill();
     ctx.restore();
   }
 }
@@ -388,7 +391,7 @@ export function drawLives(ctx: Ctx, game: Brawl | Tanks): void {
   const x0 = -((game.players.length - 1) * gap) / 2;
   game.players.forEach((p, i) => {
     for (let k = 0; k < max; k++) {
-      drawHeart(ctx, x0 + i * gap + (k - (max - 1) / 2) * 52, 0, 17, PLAYER_STYLES[p.style].color, k < p.lives);
+      drawCell(ctx, x0 + i * gap + (k - (max - 1) / 2) * 52, 0, PLAYER_STYLES[p.style].color, k < p.lives);
     }
   });
 }
@@ -401,51 +404,34 @@ function drawTank(ctx: Ctx, p: Tank, size: number): void {
   ctx.translate(p.x, p.y + r);
   ctx.rotate(slope);
   ctx.translate(0, -r);
-  ctx.strokeStyle = '#000';
-  ctx.lineWidth = r * 0.1;
+  ctx.scale(r / 26, r / 26);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   // Rohr zuerst, der Turm verdeckt den Ansatz.
   ctx.save();
-  ctx.translate(0, -r * 0.3);
+  ctx.translate(0, -10);
   ctx.rotate(-slope);
   ctx.scale(p.dir, 1);
   ctx.rotate(-p.angle);
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.rect(0, -r * 0.18, r * 1.6, r * 0.36);
-  ctx.fill();
-  ctx.stroke();
+  plate(ctx, chip(4, -4, 38, 8, 1), -4, 4);
+  plate(ctx, chip(38, -6.5, 11, 13, 2), -6.5, 6.5, color, STYLE.dark);
+  neon(ctx, poly([14, 0, 32, 0], false), color, 1.6);
   ctx.restore();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(0, -r * 0.15, r * 0.68, Math.PI, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.roundRect(-r * 1.3, -r * 0.2, r * 2.6, r * 0.7, r * 0.2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#3a4050';
-  ctx.beginPath();
-  ctx.roundRect(-r * 1.4, r * 0.35, r * 2.8, r * 0.65, r * 0.32);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#aab2c4';
+  ctx.scale(p.dir, 1);
+  plate(ctx, poly([-19, -5, -15, -17, 6, -20, 17, -12, 20, -5]), -20, -5, color);
+  ctx.strokeStyle = STYLE.rim;
+  ctx.lineWidth = 1.5;
+  ctx.stroke(poly([-13, -17, -18, -34], false));
+  lamp(ctx, 10, -12, 2.6, color);
+  plate(ctx, poly([-35, -1, -28, -7, 27, -7, 37, 3, 31, 11, -31, 11]), -7, 11, color);
+  neon(ctx, poly([-26, 0, 22, 0], false), color, 2.4);
+  plate(ctx, poly([-36, 14, -30, 8, 30, 8, 37, 14, 28, 26, -28, 26]), 8, 26, STYLE.rim, STYLE.dark);
+  const turn = (p.x / size) * 0.12 * p.dir;
   for (let i = -2; i <= 2; i++) {
-    ctx.beginPath();
-    ctx.arc(i * r * 0.52, r * 0.67, r * 0.17, 0, TAU);
-    ctx.fill();
-  }
-  // Augen, damit es ein kleines Wesen bleibt.
-  for (const side of [-1, 1]) {
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(p.dir * r * 0.15 + side * r * 0.24, -r * 0.42, r * 0.19, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#111';
-    ctx.beginPath();
-    ctx.arc(p.dir * r * 0.22 + side * r * 0.24, -r * 0.42, r * 0.1, 0, TAU);
-    ctx.fill();
+    ctx.strokeStyle = STYLE.rim;
+    ctx.lineWidth = 2;
+    ctx.stroke(ring(i * 12, 17.5, 5.5));
+    ctx.stroke(poly([i * 12 - Math.cos(turn) * 5, 17.5 - Math.sin(turn) * 5, i * 12 + Math.cos(turn) * 5, 17.5 + Math.sin(turn) * 5], false));
   }
   ctx.restore();
 }
@@ -510,13 +496,9 @@ export function drawTanks(ctx: Ctx, game: Tanks, t: number): void {
   }
   for (const s of game.shells) {
     const k = s.id === 'big' ? 0.75 : s.id === 'triple' ? 0.34 : 0.45;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, r * k, 0, TAU);
-    ctx.fillStyle = SHELLS[s.id].color;
-    ctx.fill();
-    ctx.strokeStyle = PLAYER_STYLES[s.owner.style].color;
-    ctx.lineWidth = 5;
-    ctx.stroke();
+    glow(ctx, s.x, s.y, r * k * 3, SHELLS[s.id].color, 0.7);
+    plate(ctx, ngon(s.x, s.y, r * k, 8), s.y - r * k, s.y + r * k, PLAYER_STYLES[s.owner.style].color, STYLE.dark);
+    lamp(ctx, s.x, s.y, r * k * 0.4, SHELLS[s.id].color);
   }
 }
 

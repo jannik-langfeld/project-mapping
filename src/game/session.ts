@@ -147,14 +147,14 @@ export class GameSession {
 
   private react(e: GameEvent): void {
     const color = e.player ? PLAYER_STYLES[e.player.style].color : '#ff9a5c';
-    if (e.type === 'star') this.burst(e.x, e.y, 36, ['#ffe14a', '#fff', color], 420);
-    else if (e.type === 'stomp') this.burst(e.x, e.y, 14, ['#fff', color], 260);
+    if (e.type === 'star') this.burst(e.x, e.y, 36, ['#ffe14a', '#ffffff', color], 420);
+    else if (e.type === 'stomp') this.burst(e.x, e.y, 14, ['#ffffff', color], 260);
     else if (e.type === 'burn') this.burst(e.x, e.y, 26, ['#ff5a1f', '#ffb300'], 340);
     else if (e.type === 'portal') this.burst(e.x, e.y, 16, ['#c9b3ff', '#8bb8ff'], 260);
-    else if (e.type === 'hit') this.burst(e.x, e.y, 8, ['#fff', color], 240);
-    else if (e.type === 'boom') this.burst(e.x, e.y, 40, ['#ffe14a', '#ff7a3c', '#fff'], 560);
-    else if (e.type === 'out') this.burst(e.x, e.y, 40, [color, '#fff'], 520);
-    else if (e.type === 'pickup') this.burst(e.x, e.y, 14, ['#fff', '#ffe14a'], 240);
+    else if (e.type === 'hit') this.burst(e.x, e.y, 8, ['#ffffff', color], 240);
+    else if (e.type === 'boom') this.burst(e.x, e.y, 40, ['#ffcf4a', '#ff6a2a', '#ff3b30', '#ffffff'], 640);
+    else if (e.type === 'out') this.burst(e.x, e.y, 40, [color, '#ffffff'], 520);
+    else if (e.type === 'pickup') this.burst(e.x, e.y, 14, ['#ffffff', '#ffe14a'], 240);
     else if (e.type === 'win') for (let i = 0; i < 6; i++) this.burst(((i + 0.5) / 6) * this.game.level.width, 260, 40, PLAYER_STYLES.map((s) => s.color), 620);
     const buzz = { win: 300, out: 250, hit: 60, burn: 60, stomp: 60, star: 60, pickup: 30, turn: 200 }[e.type as string];
     if (buzz && e.player) this.host.send(e.player.token, { t: 'buzz', ms: buzz });

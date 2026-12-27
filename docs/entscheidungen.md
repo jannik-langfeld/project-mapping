@@ -24,6 +24,7 @@
 ## Offen
 
 - Ob die Panzerschlacht reihum bleibt.
+- **Look der Spiele:** düsteres Sci-Fi, dunkles Metall mit Neonkanten, nichts Kindliches (Wunsch von Patrick). Nur Leuchtendes trägt die Form, denn Schwarz ist am Beamer unsichtbar.
 
 ## Plan
 

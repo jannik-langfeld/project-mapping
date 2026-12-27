@@ -219,6 +219,26 @@ const scenarios = {
     await r.close();
   },
 
+  /** Alle Elemente auf einem Bild, zum Beurteilen des Aussehens. */
+  async elemente(env) {
+    const r = await room(env, 'Möbelkrieg');
+    const types = await r.editor.evaluate(() => [...document.querySelectorAll('.items [data-type]')].map((b) => b.dataset.type));
+    await r.editor.evaluate((list) => {
+      const saved = JSON.parse(localStorage['project-mapping']);
+      const map = saved.maps[saved.current];
+      const shelf = (y) => ({ ...map.surfaces[0], id: undefined, role: 'platform', name: 'Regal', points: [[0.03, y], [0.97, y], [0.97, y + 0.012], [0.03, y + 0.012]].map(([x, z]) => ({ x, y: z })) });
+      Object.assign(map, { surfaces: [0.28, 0.52, 0.76].map(shelf), autoSteps: false, elements: list.map((type, i) => ({ id: type, type, x: 0.08 + (i % 7) * 0.14, y: [0.28, 0.52, 0.76, 0.985][Math.floor(i / 7)] - (['heli', 'drone', 'gravity', 'hole', 'spider', 'bumper'].includes(type) ? 0.1 : 0) })) });
+      localStorage['project-mapping'] = JSON.stringify(saved);
+    }, types);
+    await r.editor.reload();
+    await r.editor.click('.modes button:has-text("Spiel")');
+    await r.beamer.setViewportSize({ width: 1920, height: 1080 });
+    await r.phone(PORTRAIT);
+    await r.beamer.waitForTimeout(1500);
+    await r.shot('elemente');
+    await r.close();
+  },
+
   /** Reihum: Schuss mit Controller 1, danach ist das andere Handy dran. */
   async panzer(env) {
     const r = await room(env, 'Panzerschlacht');
