@@ -20,11 +20,11 @@
 | Spielfeld eingrenzen ist Schritt 1 | der Boden des Beamerbilds muss nicht der Boden des Levels sein |
 | Unerreichbares pulsiert rot, Hilfslinien frei setzbar | ausdrücklich gewünscht |
 | Anzeigen frei platzierbar | ausdrücklich gewünscht, auch außerhalb des Spielfelds |
+- **Look der Spiele:** düsteres Sci-Fi, dunkles Metall mit Neonkanten, nichts Kindliches (Wunsch von Patrick). Nur Leuchtendes trägt die Form, denn Schwarz ist am Beamer unsichtbar.
 
 ## Offen
 
 - Ob die Panzerschlacht reihum bleibt.
-- **Look der Spiele:** düsteres Sci-Fi, dunkles Metall mit Neonkanten, nichts Kindliches (Wunsch von Patrick). Nur Leuchtendes trägt die Form, denn Schwarz ist am Beamer unsichtbar.
 
 ## Plan
 
