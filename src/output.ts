@@ -100,7 +100,8 @@ export function startOutput(): void {
     // Im Spiel treten die Animationen zurück, damit Figuren und Plattformen gut zu sehen sind.
     if (game) visible = visible.map((s) => ({ ...s, intensity: s.intensity * 0.4 }));
     renderer.draw(visible, aspect, clock());
-    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    // Ein Fehler mitten im Zeichnen darf das nächste Bild nicht verschieben, deshalb jedes Mal ganz von vorn.
+    ctx.reset();
     if (!frame) return;
     if (scan) return scan.draw(ctx, aspect);
     if (session && game && !frame.black) session.frame(ctx, frame.map, aspect, game.size, seconds, now / 1000);

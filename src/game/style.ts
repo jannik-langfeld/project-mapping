@@ -110,10 +110,10 @@ export function smoke(ctx: Ctx, t: number, w: number, h: number, n = 5, color = 
     glow(ctx, Math.sin(i * 9.1) * w * 0.4 + Math.sin(t + i) * 7 * k, -k * h, 9 + k * w * 0.6, color, (1 - k) * Math.min(1, k * 5) * alpha);
   }
 }
-/** Flamme aus einer Düse, zeigt nach unten. */
+/** Flamme aus einer Düse, zeigt nach unten, mit negativem `h` nach oben. */
 export function flame(ctx: Ctx, x: number, y: number, w: number, h: number, t: number, color = STYLE.fire): void {
   const long = h * (0.8 + 0.2 * Math.sin(t * 47 + x));
-  glow(ctx, x, y + long * 0.4, h * 0.9, color, 0.4);
+  glow(ctx, x, y + long * 0.4, Math.abs(h) * 0.9, color, 0.4);
   for (const [k, c] of [[1, fade(color, 0.75)], [0.55, '#fff3d0']] as const) {
     ctx.fillStyle = c;
     ctx.fill(poly([x - w * 0.5 * k, y, x + w * 0.5 * k, y, x, y + long * k]));
