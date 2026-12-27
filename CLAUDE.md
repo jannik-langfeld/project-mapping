@@ -12,13 +12,14 @@ Nur lesen, was zur Aufgabe passt.
 | Spiele, Regeln, neue Spiele | `docs/spiele.md` | `src/game/` |
 | Level-Editor, Elemente, Spielfeld, Fähigkeiten, Anzeigen | `docs/level.md` | `src/game/`, `src/editor.ts` |
 | Handy, Controller, Verbindung, Verzögerung | `docs/handy.md` | `src/net/` |
+| Handy-Scan: Flächen mit der Handykamera finden | `docs/scan.md` | `src/scan/` |
 | Testen, Bilder ansehen, veröffentlichen | `docs/testen.md` | `test/`, `.github/` |
 | Etwas Neues planen oder eine Entscheidung ändern | `docs/entscheidungen.md` | |
 | Bedienung aus Sicht der Spieler | `README.md` | |
 
 ## Regeln
 
-- Drei Fenster, eine Seite: Bedienfenster (`editor.ts`), Beamerfenster (`#beamer`, `output.ts`), Handy (`#spiel=<code>`, `net/phone.ts`).
+- Drei Fenster, eine Seite: Bedienfenster (`editor.ts`), Beamerfenster (`#beamer`, `output.ts`), Handy (`#spiel=<code>`, `net/phone.ts`, oder `#scan=<code>`, `scan/phone.ts`).
 - Spiellogik läuft nur im Beamerfenster. Eingaben gehen vom Handy direkt dorthin, nie über das Bedienfenster.
 - Punkte einer Fläche sind Anteile von 0 bis 1. Effekte und Spiele rechnen in virtuellen Pixeln mit Höhe 1080.
 - Alles vom Handy und aus Dateien ist fremder Inhalt und geht durch `readPhone` oder `parseMap`.

@@ -1,3 +1,6 @@
+import type { Vec2 } from '../geometry';
+import { STEPS } from '../scan/stripes';
+
 /** Was das Handy schickt. Der ganze Zustand steckt in jeder Nachricht, ein verlorenes Paket schadet also nicht. */
 export interface PhoneInput {
   t: 'in';
@@ -23,13 +26,18 @@ export interface PhoneInput {
 }
 export interface PhonePing { t: 'ping'; at: number }
 export interface PhoneAction { t: 'start' }
-export type FromPhone = PhoneInput | PhonePing | PhoneAction;
+/** Handy-Scan: Streifenmuster anfordern (-1 beendet), Umriss auf der Wand zeigen, Fläche übernehmen. */
+export type FromScan = { t: 'pattern'; n: number } | { t: 'outline'; p: Vec2[] | null } | { t: 'surface'; p: Vec2[] };
+export type FromPhone = PhoneInput | PhonePing | PhoneAction | FromScan;
 
 export type ToPhone =
   | { t: 'pong'; at: number }
   | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean }
   | { t: 'full' }
-  | { t: 'buzz'; ms: number };
+  | { t: 'buzz'; ms: number }
+  /** Handy-Scan: Muster `n` ist jetzt im Bild; Fläche ist angekommen. */
+  | { t: 'shown'; n: number; aspect: number }
+  | { t: 'saved' };
 
 /** 1: ein Joystick und Knöpfe, 2: zwei Joysticks, 3: Kippen zum Laufen. */
 export type ControllerId = 1 | 2 | 3;
@@ -53,6 +61,13 @@ const direction = (v: unknown): [number, number] | 0 => {
   return n < 0.1 ? 0 : [x / n, y / n];
 };
 
+/** Genau vier Ecken im oder nahe am Beamerbild. */
+const corners = (v: unknown): Vec2[] | null => {
+  if (!Array.isArray(v) || v.length !== 4) return null;
+  const near = (n: unknown): n is number => typeof n === 'number' && n >= -1 && n <= 2;
+  return v.every((p) => near(p?.x) && near(p?.y)) ? v.map(({ x, y }) => ({ x, y })) : null;
+};
+
 /** Nimmt nur gültige Nachrichten an; was vom Handy kommt, ist fremder Inhalt. */
 export function readPhone(raw: unknown): FromPhone | null {
   let m: Record<string, unknown>;
@@ -64,6 +79,12 @@ export function readPhone(raw: unknown): FromPhone | null {
   if (!m || typeof m !== 'object') return null;
   if (m.t === 'start') return { t: 'start' };
   if (m.t === 'ping') return { t: 'ping', at: clean(m.at, 0, Number.MAX_SAFE_INTEGER) };
+  if (m.t === 'pattern') return Number.isInteger(m.n) && Number(m.n) >= -1 && Number(m.n) < STEPS ? { t: 'pattern', n: Number(m.n) } : null;
+  if (m.t === 'outline') return { t: 'outline', p: corners(m.p) };
+  if (m.t === 'surface') {
+    const p = corners(m.p);
+    return p && { t: 'surface', p };
+  }
   if (m.t !== 'in') return null;
   return {
     t: 'in',
@@ -81,9 +102,9 @@ export function readPhone(raw: unknown): FromPhone | null {
 }
 
 /** Adresse für den QR-Code. Vom Handy aus ist nur eine echte Webadresse erreichbar. */
-export function joinUrl(code: string): string {
+export function joinUrl(code: string, way: 'spiel' | 'scan' = 'spiel'): string {
   const local = location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
-  return `${local ? PUBLIC_URL : location.href.split(/[?#]/)[0]}#spiel=${code}`;
+  return `${local ? PUBLIC_URL : location.href.split(/[?#]/)[0]}#${way}=${code}`;
 }
 
 /** Nur für Tests: `?broker=localhost:9000` nimmt einen eigenen Vermittler. */

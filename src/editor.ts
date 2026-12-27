@@ -18,6 +18,7 @@ import {
 } from './model';
 import { drawQr } from './net/qr';
 import { clock, Renderer } from './renderer';
+import type { ScanStatus } from './scan/session';
 import { Store } from './store';
 
 type Tool = 'select' | SurfaceKind | 'step' | 'field';
@@ -61,6 +62,8 @@ export function startEditor(): void {
   let drag: Drag | null = null;
   let hover: Vec2 | null = null;
   let black = false;
+  /** Der Handy-Scan ist offen. */
+  let scanning = false;
   let showGuide = true;
   let mode: 'show' | 'game' = 'show';
   let figure = 1;
@@ -201,10 +204,15 @@ export function startEditor(): void {
       el('h2', { textContent: '5. Spielen' }), qr, gameHint, players, startRound,
       el('label', { title: 'Kleiner für enge Regale, größer für eine leere Wand' }, 'Größe der Figuren', figureSize)),
   );
+  const scanQr = el('canvas', { width: 480, height: 480 });
+  const scanText = el('p', {});
+  const scanBox = el('div', { className: 'scan-box', hidden: true }, el('h2', { textContent: 'Handy-Scan' }), scanQr, scanText, button('Fertig', 'Scan beenden', () => setScanning(false)));
+  document.body.append(scanBox);
   document.body.className = 'editor';
   document.body.append(
     header,
-    el('aside', { className: 'left' }, el('h2', { textContent: 'Fläche zeichnen' }), toolbar, el('h2', { textContent: 'Flächen' }), list, grouping, el('h2', { textContent: 'Stimmung für alle' }), moods),
+    el('aside', { className: 'left' }, el('h2', { textContent: 'Fläche zeichnen' }), toolbar,
+      el('button', { className: 'scan-start', textContent: 'Mit dem Handy scannen', title: 'Der Beamer zeigt Streifen, das Handy filmt sie. Danach tippst du deine Möbel auf dem Foto an.', onclick: () => setScanning(true) }), el('h2', { textContent: 'Flächen' }), list, grouping, el('h2', { textContent: 'Stimmung für alle' }), moods),
     main,
     el('aside', { className: 'right' }, el('div', { className: 'show-panel' }, controls, el('h2', { textContent: 'Animationen' }), effects), gamePanel),
   );
@@ -215,6 +223,25 @@ export function startEditor(): void {
   // ---------- Spielemodus ----------
   function tell(message: ToOutput): void {
     if (output && !output.closed) output.postMessage(message, targetOrigin);
+  }
+
+  function setScanning(on: boolean): void {
+    scanning = on;
+    scanBox.hidden = !on;
+    if (!on) return;
+    showScan(null);
+    if (!output || output.closed) beamer.click();
+  }
+
+  function showScan(s: ScanStatus | null): void {
+    scanQr.hidden = !s?.ready || s.phase !== 'wait';
+    if (!scanQr.hidden) drawQr(scanQr.getContext('2d')!, s!.url, 0, 0, 480);
+    scanText.textContent = !s ? 'Warte auf das Beamerfenster …'
+      : !outputFullscreen ? 'Klicke zuerst einmal ins Beamerfenster, damit es das ganze Bild füllt.'
+      : s.phase === 'measure' ? 'Der Beamer zeigt Streifen. Bitte nicht durchs Bild laufen.'
+      : s.phase === 'ready' ? 'Das Handy ist verbunden, weiter geht es dort. Neue Flächen erscheinen hier von selbst.'
+      : s.ready ? 'Scanne den Code mit dem Handy. Er steht auch auf der Wand.'
+      : s.error || 'Verbindung wird aufgebaut …';
   }
 
   function setMode(next: 'show' | 'game'): void {
@@ -1186,7 +1213,9 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   };
 
   addEventListener('message', (e: MessageEvent<ToEditor>) => {
-    if (!sameOrigin(e.origin) || e.data?.type !== 'hello') return;
+    if (!sameOrigin(e.origin)) return;
+    if (e.data?.type === 'scanned' && e.source === output && scanning) return addSurface('quad', e.data.points);
+    if (e.data?.type !== 'hello') return;
     // Nach dem Neuladen dieser Seite meldet sich das offene Beamerfenster von selbst wieder.
     if (e.source !== output) {
       if (output && !output.closed) return;
@@ -1196,6 +1225,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     outputFullscreen = e.data.fullscreen;
     game = mode === 'game' ? e.data.game : null;
     refreshGame();
+    if (scanning) showScan(e.data.scan);
     const next = e.data.width / e.data.height;
     if (Number.isFinite(next) && next > 0) aspect = next;
   });
@@ -1339,10 +1369,11 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     const frame: Frame = {
       map: { ...store.map, surfaces: [...surfaces(), ...drawing] },
       black,
-      guide: showGuide && selected && !black && (mode === 'show' || drag) ? { surface: selected, corner } : null,
+      guide: !scanning && showGuide && selected && !black && (mode === 'show' || drag) ? { surface: selected, corner } : null,
       pointer: showGuide && (mode === 'show' || drag) ? hover : null,
       game: mode === 'game' ? { id: gameId, size: figure } : null,
       panels: mode === 'game' && panelId ? { active: panelId } : null,
+      scan: scanning,
     };
     const text = JSON.stringify(frame);
     // Einmal je Sekunde auch ohne Änderung, falls das Fenster neu geladen wurde.

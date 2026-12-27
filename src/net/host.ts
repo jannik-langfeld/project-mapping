@@ -1,5 +1,5 @@
 import Peer, { type DataConnection } from 'peerjs';
-import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, readPhone, type PhoneInput, type ToPhone } from './protocol';
+import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, readPhone, type FromScan, type PhoneInput, type ToPhone } from './protocol';
 
 export interface HostEvents {
   /** Liefert false, wenn kein Platz mehr frei ist. */
@@ -7,6 +7,8 @@ export interface HostEvents {
   leave(token: string): void;
   input(token: string, input: PhoneInput): void;
   start(token: string): void;
+  /** Nachrichten des Handy-Scans. */
+  scan?(token: string, message: FromScan): void;
 }
 
 interface Phone {
@@ -15,7 +17,6 @@ interface Phone {
   seen: number;
 }
 
-const STORAGE = 'project-mapping-code';
 const randomCode = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 
@@ -24,7 +25,7 @@ const randomCode = (): string =>
  * danach laufen die Eingaben direkt zwischen Handy und diesem Fenster.
  */
 export class Host {
-  code = sessionStorage.getItem(STORAGE) ?? randomCode();
+  code: string;
   ready = false;
   error = '';
   private peer!: Peer;
@@ -33,7 +34,9 @@ export class Host {
   private retry = 0;
   private closed = false;
 
-  constructor(private events: HostEvents) {
+  /** `storage` merkt sich den Code über das Neuladen hinweg; Spiel und Scan haben je einen eigenen. */
+  constructor(private events: HostEvents, private storage = 'project-mapping-code') {
+    this.code = sessionStorage.getItem(storage) ?? randomCode();
     this.open();
     // Handys, die ohne Abmeldung verschwinden, fallen nach ein paar Sekunden heraus.
     this.sweep = window.setInterval(() => {
@@ -42,7 +45,7 @@ export class Host {
   }
 
   private open(): void {
-    sessionStorage.setItem(STORAGE, this.code);
+    sessionStorage.setItem(this.storage, this.code);
     this.peer = new Peer(PEER_PREFIX + this.code, brokerOptions());
     this.peer.on('open', () => {
       this.ready = true;
@@ -88,6 +91,8 @@ export class Host {
         if (fast.readyState === 'open') fast.send(pong);
       } else if (m.t === 'start') {
         this.events.start(token);
+      } else if (m.t !== 'in') {
+        this.events.scan?.(token, m);
       } else if (m.n > phone.last) {
         phone.last = m.n;
         this.events.input(token, m);

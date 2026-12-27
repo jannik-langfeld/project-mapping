@@ -4,6 +4,7 @@ import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } fr
 import { drawPanelFrames } from './game/hud';
 import { glows, VIRTUAL_HEIGHT } from './model';
 import { clock, Renderer } from './renderer';
+import { ScanSession } from './scan/session';
 
 export function startOutput(): void {
   document.title = 'Beamer · Project Mapping';
@@ -20,6 +21,7 @@ export function startOutput(): void {
   const editor = window.opener as Window | null;
   let frame: Frame | null = null;
   let session: GameSession | null = null;
+  let scan: ScanSession | null = null;
   let last = performance.now();
   let wakeLock: WakeLockSentinel | null = null;
 
@@ -30,6 +32,7 @@ export function startOutput(): void {
       height: innerHeight,
       fullscreen: isFullscreen(),
       game: session?.status() ?? null,
+      scan: scan?.status() ?? null,
     };
     editor?.postMessage(message, targetOrigin);
   };
@@ -65,7 +68,7 @@ export function startOutput(): void {
     void keepAwake();
   });
   setInterval(hello, 500);
-  addEventListener('pagehide', () => session?.close());
+  addEventListener('pagehide', () => { session?.close(); scan?.close(); });
   resize();
   void keepAwake();
 
@@ -82,12 +85,24 @@ export function startOutput(): void {
       session.close();
       session = null;
     }
+    if (frame?.scan && !scan) {
+      scan = new ScanSession((points) => editor?.postMessage({ type: 'scanned', points } satisfies ToEditor, targetOrigin));
+    }
+    if (!frame?.scan && scan) {
+      scan.close();
+      scan = null;
+    }
+    // Während der Messung darf nichts anderes im Bild sein, auch nicht der Hinweis zum Vollbild.
+    document.body.classList.toggle('measuring', scan?.measuring === true);
+    if (scan?.measuring) return scan.draw(ctx, aspect);
     let visible = frame && !frame.black ? frame.map.surfaces.filter(glows) : [];
+    if (scan && !scan.scanned) visible = [];
     // Im Spiel treten die Animationen zurück, damit Figuren und Plattformen gut zu sehen sind.
     if (game) visible = visible.map((s) => ({ ...s, intensity: s.intensity * 0.4 }));
     renderer.draw(visible, aspect, clock());
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     if (!frame) return;
+    if (scan) return scan.draw(ctx, aspect);
     if (session && game && !frame.black) session.frame(ctx, frame.map, aspect, game.size, seconds, now / 1000);
     if (frame.panels && !frame.black) {
       ctx.save();
