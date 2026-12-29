@@ -4,6 +4,7 @@
 | --- | --- |
 | `game/session.ts` | Laufendes Spiel im Beamerfenster: verbindet Handys, Spiel, Tastatur, Partikel, Texte ans Handy, Zeichnen |
 | `game/arena.ts` | Grundklasse `Arena<P>`: Beitritt, Laufen, Springen, Plattformen, Portale, Lava, Rundenablauf |
+| `game/stats.ts` | Statistik je Name, im `localStorage` des Laptops |
 | Level, Elemente, Anzeigen | siehe `docs/level.md` |
 | `game/climb.ts` | Regalklettern: fünf Sterne gewinnen |
 | `game/brawl.ts` | Möbelkrieg: 3 Leben, je 100 Energie, 6 Waffen (`WEAPONS`), Kisten, Computergegner |
@@ -14,10 +15,16 @@
 
 `lobby` (aufwärmen) → `countdown` → `play` → `won` → `lobby`. `update` rechnet in festen kleinen Schritten, damit Sprünge bei jeder Bildrate gleich sind. Spiele melden Ereignisse über `emit`, `GameSession.react` macht daraus Partikel und Vibration.
 
+`Arena.pause` hält alles an, auch die Uhren. `toLobby` beendet eine Runde ohne Sieger.
+
+## Statistik
+
+Eine Person ist ihr Name, ohne Groß- und Kleinschreibung. Gleichzeitig gleiche Namen bekommen eine Nummer. `GameSession` sammelt je Runde und schreibt erst beim Sieg, abgebrochene Runden zählen nicht. Allein ohne Gegner zählen nur die Punkte. Punkte sind Sterne (`star`) oder Abschüsse (`kill`); ein Abschuss gehört dem, der in den letzten vier Sekunden zuletzt getroffen hat.
+
 ## Neues Spiel
 
 1. Klasse von `Arena` ableiten: `id`, `create`, `prepare`, `tick`, `burn`, `harm`, nach Bedarf `fire`, `pressed`, `steering`, `carried`, `reset`.
-2. In `session.ts`: `GameId`, `create`, `progress`, `tellPhones` (Beschriftung am Handy) und `draw`.
+2. In `protocol.ts` `GAME_IDS` und `GAME_NAMES`, in `session.ts` `create`, `progress`, `tellPhones` (Beschriftung am Handy) und `draw`.
 3. In `editor.ts` in `GAMES` eintragen, Zeichnen in `draw.ts`.
 4. Regeln in `test/game.test.ts` prüfen (`random` lässt sich festlegen), Ablauf in `test/e2e/run.mjs`.
 

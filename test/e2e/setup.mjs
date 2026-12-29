@@ -67,7 +67,7 @@ export async function room({ browser, url }, game) {
   const code = await beamer.evaluate(() => sessionStorage['project-mapping-code']);
   const contexts = [context];
 
-  const phone = async (viewport) => {
+  const phone = async (viewport, name = `Gast ${contexts.length}`) => {
     const own = await browser.newContext({ viewport, hasTouch: true, permissions: ['accelerometer', 'gyroscope'] });
     own.setDefaultTimeout(8000);
     contexts.push(own);
@@ -82,6 +82,8 @@ export async function room({ browser, url }, game) {
       };
     });
     await page.goto(`${url}#spiel=${code}`);
+    await page.fill('.join input', name);
+    await page.click('.join button');
     await until(() => page.evaluate(() => window.last), 'Handy verbunden');
     const cdp = await own.newCDPSession(page);
     const turned = viewport.height > viewport.width;

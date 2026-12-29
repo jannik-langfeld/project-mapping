@@ -1,7 +1,8 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { el } from '../dom';
+import { createJoin, createMenu } from './menu';
 import { createDeck, isTurned } from './pads';
-import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, type ControllerId, type FromPhone, type ToPhone } from './protocol';
+import { brokerOptions, cleanName, INPUT_CHANNEL, PEER_PREFIX, type ControllerId, type FromPhone, type PhoneAction, type ToPhone } from './protocol';
 
 /** Tote Zone in der Mitte, danach von 0 bis 1 gleichmäßig ansteigend. */
 const axis = (v: number, dead: number): number => (Math.abs(v) < dead ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - dead) / (0.92 - dead)));
@@ -16,8 +17,10 @@ const round = (v: number): number => Math.round(v * 100) / 100;
 export function startPhone(code: string): void {
   document.title = 'Controller · Project Mapping';
   document.body.className = 'phone';
-  const token = sessionStorage.getItem('player') ?? crypto.randomUUID();
-  sessionStorage.setItem('player', token);
+  // Bleibt auch in einem neuen Tab gleich, damit Farbe und Leben beim erneuten Scannen erhalten sind.
+  const token = localStorage.getItem('player') ?? crypto.randomUUID();
+  localStorage.setItem('player', token);
+  let person = cleanName(localStorage.getItem('name'));
 
   const name = el('strong', { textContent: 'Verbinde …' });
   const info = el('span', { textContent: '' });
@@ -26,17 +29,18 @@ export function startPhone(code: string): void {
   const thumb = el('div', { className: 'thumb' });
   const move = el('div', { className: 'pad move' }, el('span', { textContent: '◀' }), thumb, el('span', { textContent: '▶' }));
   const jump = el('div', { className: 'pad jump' }, 'Springen');
-  const change = el('button', { className: 'change', title: 'Steuerung wechseln' });
-  const menu = el('div', { className: 'menu', hidden: true });
+  const open = el('button', { className: 'open-menu', textContent: 'Menü' });
   const shoot = el('div', { className: 'pad shoot' }, 'Schießen');
-  document.body.append(el('div', { className: 'bar' }, name, info, delay, start, change), move, el('div', { className: 'right-side' }, shoot, jump));
+  document.body.append(el('div', { className: 'bar' }, el('div', { className: 'who' }, name, info), delay, start, open), move, el('div', { className: 'right-side' }, shoot, jump));
 
   let conn: DataConnection | null = null;
   let fast: RTCDataChannel | null = null;
   let peer: Peer | null = null;
   let retry = 0;
   let heard = 0;
+  /** Kein Platz oder in einem anderen Tab ersetzt: nicht von selbst neu verbinden. */
   let full = false;
+  let paused = false;
   let n = 0;
   let x = 0;
   let held: 0 | 1 = 0;
@@ -54,6 +58,8 @@ export function startPhone(code: string): void {
     if (fast?.readyState === 'open') fast.send(JSON.stringify(m));
     else if (conn?.open) conn.send(JSON.stringify(m));
   };
+  /** Über den verlässlichen Kanal, denn ein Knopfdruck im Menü wird nicht wiederholt. */
+  const act = (action: PhoneAction): void => { if (conn?.open) conn.send(JSON.stringify(action)); };
   const send = (): void => post({ t: 'in', n: ++n, x, j: held, c: jumps, a: aim, f: trigger, s: shots, d: dir, k: shooter ? controller : 1, r: Math.round(rtt) });
 
   const receive = (raw: unknown): void => {
@@ -66,7 +72,10 @@ export function startPhone(code: string): void {
     } else if (m.t === 'you') {
       name.textContent = m.name;
       info.textContent = m.text;
-      start.hidden = m.phase !== 'lobby';
+      start.hidden = m.phase !== 'lobby' && !m.paused;
+      paused = m.paused;
+      start.textContent = paused ? 'Weiter' : 'Runde starten';
+      menu.update(m);
       shoot.textContent = m.labels[0];
       jump.textContent = m.labels[1];
       document.body.classList.toggle('wait', m.wait);
@@ -81,7 +90,14 @@ export function startPhone(code: string): void {
       navigator.vibrate?.(m.ms);
       // Das iPhone kann im Browser nicht vibrieren, dort blitzt der Rand auf.
       document.body.animate({ boxShadow: ['inset 0 0 60px 12px var(--player)', 'inset 0 0 0 0 transparent'] }, 120 + m.ms);
-    } else {
+    } else if (m.t === 'stats') {
+      menu.stats(m.rows);
+    } else if (m.t === 'replaced') {
+      full = true;
+      start.hidden = true;
+      name.textContent = 'Du spielst in einem anderen Tab';
+      info.textContent = 'Lade neu, um hier weiterzuspielen.';
+    } else if (m.t === 'full') {
       full = true;
       name.textContent = 'Alle Plätze sind belegt';
       info.textContent = 'Lade neu, sobald jemand geht.';
@@ -111,10 +127,11 @@ export function startPhone(code: string): void {
         clearTimeout(giveUp);
         heard = performance.now();
         name.textContent = 'Verbunden';
+        act({ t: 'name', name: person });
         fast = c.peerConnection.createDataChannel('input', INPUT_CHANNEL);
         fast.onmessage = (e) => receive(e.data);
       });
-      c.on('data', receive);
+      c.on('data', (raw) => { if (peer === mine) receive(raw); });
       c.on('close', () => { if (peer === mine) lost('Verbindung verloren'); });
     });
     mine.on('error', (e) => {
@@ -149,29 +166,36 @@ export function startPhone(code: string): void {
     jump() { jumps++; held = 1; navigator.vibrate?.(12); send(); },
     shoot() { shots++; trigger = 1; send(); },
   });
-  document.body.append(deck.node, menu);
+  const menu = createMenu({
+    act: (action) => act(action),
+    opened: () => { deck.release(); rest(); },
+    controller: () => controller,
+    useController: (id) => { useController(id); deck.chosen(id); },
+    rename: () => { document.body.classList.add('naming'); join.show(person, true); },
+  });
+  open.onclick = menu.toggle;
+  const join = createJoin((wish) => {
+    const next = cleanName(wish);
+    if (!next) return;
+    person = next;
+    localStorage.setItem('name', person);
+    join.node.hidden = true;
+    document.body.classList.remove('naming');
+    goFull();
+    if (peer) act({ t: 'name', name: person });
+    else connect();
+  });
+  document.body.append(deck.node, menu.node, join.node);
 
-  const CONTROLLERS: { id: ControllerId; name: string; text: string }[] = [
-    { id: 1, name: 'Klassisch', text: 'Links ein Joystick, rechts Knöpfe zum Schießen und Springen.' },
-    { id: 2, name: 'Zwei Joysticks', text: 'Links laufen und hoch zum Springen. Rechts zielen, weit außen schießt.' },
-    { id: 3, name: 'Kippen', text: 'Handy nach links und rechts kippen läuft. Linker Daumen springt, rechter zielt und schießt.' },
-  ];
   const useController = (id: ControllerId): void => {
     deck.release();
     rest();
     controller = id;
     localStorage.setItem('controller', String(id));
-    change.textContent = `Steuerung ${id}`;
     document.body.classList.toggle('c2', id === 2);
     document.body.classList.toggle('c3', id === 3);
-    [...menu.children].forEach((b, i) => b.classList.toggle('on', CONTROLLERS[i].id === id));
     deck.show(id);
   };
-  menu.append(...CONTROLLERS.map((c) => el('button', {
-    onclick: () => { menu.hidden = true; useController(c.id); deck.chosen(c.id); },
-  }, el('b', { textContent: String(c.id) }), el('strong', { textContent: c.name }), el('span', { textContent: c.text }))));
-  change.onclick = () => { deck.release(); rest(); menu.hidden = !menu.hidden; };
-
   // ---------- Eingabe ----------
   let moveId: number | null = null;
   const steer = (e: PointerEvent): void => {
@@ -279,8 +303,15 @@ export function startPhone(code: string): void {
   shoot.addEventListener('pointerup', stopFire);
   shoot.addEventListener('pointercancel', stopFire);
 
-  start.onclick = () => { if (conn?.open) conn.send(JSON.stringify({ t: 'start' } satisfies FromPhone)); };
-  for (const type of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(type, (e) => e.preventDefault());
+  start.onclick = () => act({ t: paused ? 'resume' : 'start' });
+
+  /** Immer Vollbild: Der Browser erlaubt es nur nach einem Tipp. Auf dem iPhone gibt es das für Webseiten nicht. */
+  const goFull = (): void => {
+    if (document.fullscreenEnabled && !document.fullscreenElement) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
+  };
+  // Wer das Vollbild verlässt oder die App wechselt, ist mit dem nächsten Tipp wieder drin.
+  document.addEventListener('pointerup', () => { if (!document.body.classList.contains('naming')) goFull(); });
+  for (const type of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(type, (e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); });
 
   let lock: WakeLockSentinel | null = null;
   const awake = async (): Promise<void> => {
@@ -301,5 +332,8 @@ export function startPhone(code: string): void {
     if (conn?.open && performance.now() - heard > 5000) { conn.close(); lost('Verbindung verloren'); }
   }, 500);
   useController(controller);
-  connect();
+  document.body.classList.add('naming');
+  join.show(person);
+  // Bekannte sind sofort wieder im Spiel, der Tipp holt nur noch das Vollbild.
+  if (person) connect();
 }

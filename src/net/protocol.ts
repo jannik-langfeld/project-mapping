@@ -25,14 +25,19 @@ export interface PhoneInput {
   r: number;
 }
 export interface PhonePing { t: 'ping'; at: number }
-export interface PhoneAction { t: 'start' }
+/** Steuerung der Runde vom Menü am Handy aus. Jeder Mitspieler darf das. */
+export type RoundAction = 'start' | 'pause' | 'resume' | 'end';
+export type PhoneAction = { t: RoundAction } | { t: 'game'; id: GameId } | { t: 'name'; name: string } | { t: 'stats' };
 /** Handy-Scan: Streifenmuster anfordern (-1 beendet), Umriss auf der Wand zeigen, Fläche übernehmen. */
 export type FromScan = { t: 'pattern'; n: number } | { t: 'outline'; p: Vec2[] | null } | { t: 'surface'; p: Vec2[] };
 export type FromPhone = PhoneInput | PhonePing | PhoneAction | FromScan;
 
 export type ToPhone =
   | { t: 'pong'; at: number }
-  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean }
+  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean; paused: boolean; game: GameId }
+  | { t: 'stats'; rows: StatsRow[] }
+  /** Dieselbe Person spielt in einem anderen Tab weiter. */
+  | { t: 'replaced' }
   | { t: 'full' }
   | { t: 'buzz'; ms: number }
   /** Handy-Scan: Muster `n` ist jetzt im Bild; Fläche ist angekommen. */
@@ -44,6 +49,18 @@ export type ControllerId = 1 | 2 | 3;
 /** Aufteilung auf dem Handy: hochkant mit Wischen oder quer mit Joystick und Schießknopf. */
 export type Pad = 'jump' | 'shoot';
 export type Phase = 'lobby' | 'countdown' | 'play' | 'won';
+
+export const GAME_IDS = ['climb', 'brawl', 'tanks'] as const;
+export type GameId = (typeof GAME_IDS)[number];
+export const GAME_NAMES: Record<GameId, string> = { climb: 'Regalklettern', brawl: 'Möbelkrieg', tanks: 'Panzerschlacht' };
+/** `points` sind Sterne beim Klettern, sonst Abschüsse. */
+export interface Tally { rounds: number; wins: number; points: number }
+export interface StatsRow { name: string; me: boolean; games: Record<GameId, Tally> }
+
+export const NAME_LENGTH = 14;
+/** Name ohne Steuerzeichen und doppelte Leerzeichen, höchstens NAME_LENGTH Zeichen; leer, wenn nichts übrig bleibt. */
+export const cleanName = (v: unknown): string =>
+  typeof v !== 'string' ? '' : [...v.slice(0, 200).normalize('NFC').replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, NAME_LENGTH).join('').trim();
 
 export const PUBLIC_URL = 'https://jannik-langfeld.github.io/project-mapping/';
 export const PEER_PREFIX = 'project-mapping-';
@@ -77,7 +94,15 @@ export function readPhone(raw: unknown): FromPhone | null {
     return null;
   }
   if (!m || typeof m !== 'object') return null;
-  if (m.t === 'start') return { t: 'start' };
+  if (m.t === 'start' || m.t === 'pause' || m.t === 'resume' || m.t === 'end' || m.t === 'stats') return { t: m.t };
+  if (m.t === 'game') {
+    const id = GAME_IDS.find((g) => g === m.id);
+    return id ? { t: 'game', id } : null;
+  }
+  if (m.t === 'name') {
+    const name = cleanName(m.name);
+    return name ? { t: 'name', name } : null;
+  }
   if (m.t === 'ping') return { t: 'ping', at: clean(m.at, 0, Number.MAX_SAFE_INTEGER) };
   if (m.t === 'pattern') return Number.isInteger(m.n) && Number(m.n) >= -1 && Number(m.n) < STEPS ? { t: 'pattern', n: Number(m.n) } : null;
   if (m.t === 'outline') return { t: 'outline', p: corners(m.p) };

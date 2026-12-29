@@ -1,4 +1,4 @@
-import { PLAYER_STYLES, RADIUS, type Player } from './arena';
+import { nameOf, PLAYER_STYLES, RADIUS, type Player } from './arena';
 import { GRENADE_SPEED, lookDirection, WEAPONS, type Brawl, type Fighter } from './brawl';
 import type { Climb } from './climb';
 import type { Level, Zone } from './level';
@@ -506,8 +506,8 @@ export function drawTanks(ctx: Ctx, game: Tanks, t: number): void {
 export function drawTurn(ctx: Ctx, game: Tanks): void {
   const { active } = game;
   if (game.phase !== 'play' || !active) return;
-  const { name, color } = PLAYER_STYLES[active.style];
-  text(ctx, `${name} ist dran  ${Math.max(0, Math.ceil(game.turnTime))}`, 0, -24, 40, color);
+  const { color } = PLAYER_STYLES[active.style];
+  text(ctx, `${nameOf(active)} ist dran  ${Math.max(0, Math.ceil(game.turnTime))}`, 0, -24, 40, color);
   if (!game.wind) return text(ctx, 'kein Wind', 0, 24, 28, '#a9d8ff');
   const strength = Math.abs(game.wind) / 36;
   text(ctx, `Wind ${game.wind > 0 ? '→' : '←'} ${strength}`, 0, 24, 30, '#a9d8ff');

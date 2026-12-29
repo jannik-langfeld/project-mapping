@@ -1,12 +1,13 @@
 import Peer, { type DataConnection } from 'peerjs';
-import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, readPhone, type FromScan, type PhoneInput, type ToPhone } from './protocol';
+import { brokerOptions, INPUT_CHANNEL, PEER_PREFIX, readPhone, type FromScan, type PhoneAction, type PhoneInput, type ToPhone } from './protocol';
 
 export interface HostEvents {
   /** Liefert false, wenn kein Platz mehr frei ist. */
   join(token: string): boolean;
   leave(token: string): void;
   input(token: string, input: PhoneInput): void;
-  start(token: string): void;
+  /** Menü am Handy: Runde steuern, Name, Statistik. */
+  act?(token: string, action: PhoneAction): void;
   /** Nachrichten des Handy-Scans. */
   scan?(token: string, message: FromScan): void;
 }
@@ -89,13 +90,14 @@ export class Host {
       if (m.t === 'ping') {
         const pong = JSON.stringify({ t: 'pong', at: m.at } satisfies ToPhone);
         if (fast.readyState === 'open') fast.send(pong);
-      } else if (m.t === 'start') {
-        this.events.start(token);
-      } else if (m.t !== 'in') {
-        this.events.scan?.(token, m);
-      } else if (m.n > phone.last) {
+      } else if (m.t === 'in') {
+        if (m.n <= phone.last) return;
         phone.last = m.n;
         this.events.input(token, m);
+      } else if (m.t === 'pattern' || m.t === 'outline' || m.t === 'surface') {
+        this.events.scan?.(token, m);
+      } else {
+        this.events.act?.(token, m);
       }
     };
     fast.onmessage = (e) => receive(e.data);
@@ -108,7 +110,10 @@ export class Host {
         return;
       }
       this.phones.set(token, { conn, last: -1, seen: performance.now() });
-      before?.conn.close();
+      if (!before) return;
+      // Sonst holen sich zwei offene Tabs desselben Handys den Platz endlos gegenseitig weg.
+      if (before.conn.open) before.conn.send(JSON.stringify({ t: 'replaced' } satisfies ToPhone));
+      setTimeout(() => before.conn.close(), 500);
     });
     conn.on('close', () => this.drop(token, conn));
     conn.on('error', () => this.drop(token, conn));
