@@ -36,18 +36,23 @@ export class Climb extends Arena {
     Object.assign(p, { vx, vy: vy - 120, loose: 0.4, ground: null, stunned: 0.45, safe: 1.1 });
   }
 
-  /** Der nächste Stern liegt nie direkt neben jemandem, sonst gäbe es ihn geschenkt. */
+  /** Der nächste Stern liegt nie direkt neben jemandem oder neben dem letzten, sonst gäbe es ihn geschenkt. */
   private placeStar(): void {
-    for (let i = 0; i < 8; i++) {
+    const old = this.star;
+    for (let i = 0; i < 12; i++) {
       this.pickStar();
       const { star } = this;
+      if (old && Math.hypot(old.x - star!.x, old.y - star!.y) < 300) continue;
       if (this.players.every((p) => Math.hypot(p.x - star!.x, p.y - star!.y) > 160 * this.size)) return;
     }
   }
 
   private pickStar(): void {
     const { platforms, lost, box } = this.level;
-    const options = platforms.filter((p) => p !== this.starOn && !p.floor && !p.small && !lost.platforms.includes(p));
+    const free = platforms.filter((p) => !p.small && !lost.platforms.includes(p));
+    const high = free.filter((p) => p !== this.starOn && !p.floor);
+    // Gibt es nichts Erhöhtes, liegen die Sterne wenigstens überall auf dem Boden.
+    const options = high.length ? high : free;
     // Echte Möbel zählen mehr als ergänzte Stufen, und oben mehr als unten.
     const weights = options.map((p) => (p.helper ? 0.4 : 2) * (1.2 - Math.min(p.a.y, p.b.y) / this.level.height));
     let r = this.random() * weights.reduce((a, b) => a + b, 0);
