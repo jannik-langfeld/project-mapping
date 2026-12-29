@@ -21,6 +21,7 @@
 | Unerreichbares pulsiert rot, Hilfslinien frei setzbar | ausdrücklich gewünscht |
 | Anzeigen frei platzierbar | ausdrücklich gewünscht, auch außerhalb des Spielfelds |
 | Handy-Scan rechnet auf dem Handy | kein Video übers Netz, nur vier Ecken gehen zum Beamer |
+| Programm aus Szenen statt Programmiersprache | ohne Code bedienbar, eine Szene ist ein Schnappschuss des Raums |
 - **Look der Spiele:** düsteres Sci-Fi, dunkles Metall mit Neonkanten, nichts Kindliches (Wunsch von Patrick). Nur Leuchtendes trägt die Form, denn Schwarz ist am Beamer unsichtbar.
 
 ## Offen
@@ -29,8 +30,7 @@
 
 ## Plan
 
-1. Fertig: Show mit 12 Animationen, Handy als Controller, drei Spiele, Level-Editor mit 26 Elementen und 6 Fähigkeiten.
+1. Fertig: Show mit über 40 Animationen, Ebenen, eigenen Bildern, Videos und Texten, Musik, eigenem Programm aus Szenen und Neuanpassen des Raums, Handy als Controller, drei Spiele, Level-Editor mit 26 Elementen und 6 Fähigkeiten.
 2. Level mit dem Handy bearbeiten, ohne zum Laptop zu laufen. Weitere Elemente: Leiter, Seilrutsche, Schalter mit Türen, sprengbare Wände, Eis, Endgegner.
-3. Große Show: rund 30 Animationen, eigene Bilder und Videos, Musik, gespeicherte Karte nach dem Umstellen wieder anpassen.
-4. Baukasten für eigene Spiele ohne Code.
-5. Handy-Scan: scannen, antippen und Ecken ziehen ist fertig. Danach Vorschläge für alle Möbel auf einmal und die Karte nach dem Umstellen neu ausrichten.
+3. Baukasten für eigene Spiele ohne Code.
+4. Handy-Scan: scannen, antippen und Ecken ziehen ist fertig. Danach Vorschläge für alle Möbel auf einmal und die Karte nach dem Umstellen neu ausrichten.
