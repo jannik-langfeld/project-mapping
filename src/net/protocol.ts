@@ -34,7 +34,8 @@ export type FromPhone = PhoneInput | PhonePing | PhoneAction | FromScan;
 
 export type ToPhone =
   | { t: 'pong'; at: number }
-  | { t: 'you'; name: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean; paused: boolean; game: GameId }
+  /** `person` ist der vergebene Name, bei Doppelten mit Nummer; das Handy merkt ihn sich. */
+  | { t: 'you'; name: string; person: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean; paused: boolean; game: GameId }
   | { t: 'stats'; rows: StatsRow[] }
   /** Dieselbe Person spielt in einem anderen Tab weiter. */
   | { t: 'replaced' }

@@ -230,7 +230,7 @@ export class GameSession {
         : phase === 'lobby' ? 'Aufwärmen' : this.progress(p);
       const { game } = this;
       const waiting = phase !== 'lobby' && phase !== 'won' && (p.out || (game.id === 'tanks' && phase === 'play' && game.active !== p));
-      const message: ToPhone = { t: 'you', name: nameOf(p), color: style.color, score: p.score, phase, text: words, pad: game.id === 'climb' ? 'jump' : 'shoot',
+      const message: ToPhone = { t: 'you', name: nameOf(p), person: p.name, color: style.color, score: p.score, phase, text: words, pad: game.id === 'climb' ? 'jump' : 'shoot',
         labels: game.id === 'tanks' ? ['Halten zum Schießen', `Geschoss: ${SHELLS[(p as Tank).shell].name}`] : ['Schießen', 'Springen'], wait: waiting, tank: game.id === 'tanks', paused: game.paused, game: game.id };
       const now = JSON.stringify(message);
       if (this.told.get(p.token) === now) continue;

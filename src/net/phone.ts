@@ -72,6 +72,8 @@ export function startPhone(code: string): void {
     } else if (m.t === 'you') {
       name.textContent = m.name;
       info.textContent = m.text;
+      // Sonst tauschen zwei gleichnamige Personen nach dem Neuladen ihre Statistik.
+      if (m.person && m.person !== person) localStorage.setItem('name', (person = m.person));
       start.hidden = m.phase !== 'lobby' && !m.paused;
       paused = m.paused;
       start.textContent = paused ? 'Weiter' : 'Runde starten';

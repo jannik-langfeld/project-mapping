@@ -152,6 +152,19 @@ const scenarios = {
     await r.close();
   },
 
+  /** Eine Runde bis zum Sieg des Computers: Sie steht danach unter dem Namen in der Statistik. */
+  async statistik(env) {
+    const r = await room(env, 'Möbelkrieg', { lives: 1, damage: 3, health: 20, bot: 3 });
+    const p = await r.phone(LANDSCAPE, 'Patrick');
+    await p.page.click('.bar button:has-text("Runde starten")');
+    await until(async () => (await p.bar()).includes('gewinnt'), 'Computer gewinnt', 60000);
+    await p.page.click('.open-menu');
+    await p.page.click('.sheet button:has-text("Statistik")');
+    await until(async () => (await p.page.locator('.sheet .me').count()) === 1, 'eigene Statistik');
+    assert.equal(await p.page.textContent('.sheet .me'), 'Patrick0100', 'eine Runde, kein Sieg');
+    await r.close();
+  },
+
   /** Allein mit der Laptop-Tastatur gegen den Computer. */
   async krieg(env) {
     const r = await room(env, 'Möbelkrieg');
