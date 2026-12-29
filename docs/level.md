@@ -24,6 +24,7 @@ Alles steckt in `RoomMap` und ist reines JSON, damit später auch das Handy es �
 ## Rechnen
 
 - Das Spielfeld ist ein umgekehrtes Möbel (`Solid.field`): fest ist außen.
+- Boden (`Platform.floor`) ist die Unterkante des Spielfelds und jedes flache Möbel darauf. Dort starten Figuren und Erreichbarkeit, Sterne liegen woanders.
 - Oberkanten übernimmt die Standprüfung in `Arena.movePlayer`, alle anderen Kanten `Arena.collide`.
 - `hop` prüft einen Sprung samt Hindernissen. Darauf bauen Erreichbarkeit, ergänzte Stufen und der Weg des Computergegners.
 - `level.lost` ist alles Unerreichbare. Aufzug, Trampolin, Geysir und Windkanal zählen dabei als Weg nach oben (`boosts`).

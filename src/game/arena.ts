@@ -197,7 +197,7 @@ export abstract class Arena<P extends Player = Player> {
     const free = (v: { x: number; y: number }): boolean => isClear(level.solids, v.x, v.y, r * 0.65) && !this.burns(v.x, v.y);
     const starts = level.elements.filter((e) => e.type === 'start').map((e) => ({ x: e.x, y: e.y - r })).filter(free);
     // Startplatz ohne Lava und Möbel suchen, sonst käme man nie los.
-    const floors = level.platforms.filter((f) => f.floor && !f.small);
+    const floors = level.platforms.filter((f) => f.floor && !f.small && !level.lost.platforms.includes(f));
     const places = (floors.length ? floors : level.platforms)
       .flatMap((f) => Array.from({ length: 20 }, (_, i) => {
         const x = f.a.x + ((f.b.x - f.a.x) * (((p.style + 1) * 4 + i) % 20 + 0.5)) / 20;

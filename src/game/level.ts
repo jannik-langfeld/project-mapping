@@ -49,6 +49,8 @@ export const FIGURE_RADIUS = 26;
 /** Sprunghöhe und -weite bei Figurengröße 1. */
 export const JUMP_HEIGHT = 200;
 export const JUMP_REACH = 230;
+/** So flach über der Unterkante gilt ein Möbel noch als Boden. */
+const LOW = 60;
 const RISE = JUMP_HEIGHT * 0.85;
 
 export const yAt = (p: Platform, x: number): number =>
@@ -405,8 +407,15 @@ export function buildLevel(map: Pick<RoomMap, 'surfaces' | 'elements' | 'autoSte
   }
   const floors = border.edges.filter((e) => e.top).map(({ a, b }): Platform => ({ a, b, floor: true }));
   const free = floors.flatMap((f) => freeParts(f, level.solids, r));
-  // Ist der Boden ganz zugestellt, bleibt er trotzdem, damit das Spiel nicht ohne Startplatz dasteht.
-  level.platforms.push(...(free.length ? free : floors), ...tops.flatMap((p) => freeParts(p, level.solids, r)));
+  const parts = tops.flatMap((p) => freeParts(p, level.solids, r));
+  const open = [...free, ...parts].filter((p) => !p.small && !p.helper);
+  // Oft ist der Boden noch einmal als flaches Möbel eingezeichnet. Dann zählt dessen Oberkante als Boden, der echte liegt darunter vergraben.
+  const bottom = Math.max(...floors.flatMap((f) => [f.a.y, f.b.y]));
+  const low = (p: Platform): number => Math.max(p.a.y, p.b.y);
+  for (const p of open) if (bottom - low(p) < LOW) p.floor = true;
+  // Ist alles hoch zugestellt, beginnt das Spiel auf dem niedrigsten Möbel. Ohne jeden Platz bleibt der Boden als Notlösung.
+  if (open.length && !open.some((p) => p.floor)) open.reduce((p, q) => (low(q) > low(p) ? q : p)).floor = true;
+  level.platforms.push(...(open.length ? free : floors), ...parts);
   // Ergänzte Stufen rechnen ohne Wandsprung: Der ist eine Abkürzung, und der Computergegner kann ihn nicht.
   if (map.autoSteps) addHelpers(level, size);
   level.lost = findLost(level, size, shafts(level, size));

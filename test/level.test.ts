@@ -289,6 +289,33 @@ describe('Einstellungen', () => {
   });
 });
 
+describe('Boden als Möbel eingezeichnet', () => {
+  it('zählt als Boden, und die Sterne verteilen sich über die Regale', () => {
+    const map = room([box(0, 0.965, 1, 0.03), line('solid', 0.95, -0.03, 0.95, 0.97), box(0.1, 0.62, 0.2, 0.34, 'platform'), box(0.4, 0.3, 0.2, 0.05), box(0.7, 0.6, 0.15, 0.05)]);
+    for (const size of [0.5, 1, 1.75]) {
+      const level = buildLevel(map, A, size);
+      expect(level.lost.platforms.filter((p) => !p.floor), String(size)).toEqual([]);
+      const g = new Climb(level, size, dice(5));
+      const p = g.join('a')!;
+      expect(p.x).toBeLessThan(0.95 * 1920);
+      g.start();
+      run(g, 3.2);
+      const seen = new Set<number>();
+      let last = g.star!;
+      for (let i = 0; i < 40; i++) {
+        Object.assign(p, { x: last.x, y: last.y, score: 0 });
+        g.update(1 / 60);
+        const next = g.star!;
+        if (next === last) continue;
+        expect(next.y).toBeLessThan(1000);
+        seen.add(Math.floor(next.x / 400));
+        last = next;
+      }
+      expect(seen.size).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
 describe('Wandsprung', () => {
   /** Springt abwechselnd zwischen den Wänden, wie man es am Handy täte. */
   const climb = (surfaces: Surface[], x: number): number => {
