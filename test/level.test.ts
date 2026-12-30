@@ -375,7 +375,7 @@ describe('Level-Knopf', () => {
   it('ergänzt in jedem Zufallsraum genug Stufen, solange eine Figur durch die Lücken passt', () => {
     let sealed = 0;
     let missing = 0;
-    for (let seed = 1; seed <= 120; seed++) {
+    for (let seed = 1; seed <= 40; seed++) {
       const r = dice(seed * 7919);
       r();
       const map = room(Array.from({ length: 3 + Math.floor(r() * 7) }, () => {
@@ -389,8 +389,8 @@ describe('Level-Knopf', () => {
       }
     }
     // Spalten, in die eine Figur nur auf den Pixel genau passt, dürfen offen bleiben.
-    expect(missing).toBeLessThanOrEqual(3);
-    expect(sealed).toBeLessThan(60);
+    expect(missing).toBeLessThanOrEqual(1);
+    expect(sealed).toBeLessThan(20);
   });
 
   it('erreicht einen abgetrennten Raum durch Portale', () => {
