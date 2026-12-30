@@ -239,11 +239,12 @@ export function startEditor(): void {
   });
   const main = el('main', {}, stage, tip, program.element);
   const qr = el('canvas', { width: 480, height: 480, className: 'qr' });
-  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => button(g.name, g.text, () => { gameId = g.id; shownGame = ''; level = null; refreshGame(); refreshRules(); })));
+  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => button(g.name, g.text, () => chooseGame(g.id))));
   const gameText = el('p', { className: 'none' });
   const gameHint = el('p', { className: 'none' });
   const players = el('ul', { className: 'players' });
-  const startRound = el('button', { className: 'primary', textContent: 'Runde starten', onclick: () => tell({ type: 'start' }) });
+  const startRound = el('button', { className: 'primary', textContent: 'Runde starten', onclick: () => tell({ type: 'act', act: game?.paused ? 'resume' : game?.phase === 'lobby' ? 'start' : 'pause' }) });
+  const endRound = button('Runde beenden', 'Zurück zum Aufwärmen, ohne Sieger', () => tell({ type: 'act', act: 'end' }));
   const figureSize = el('input', { type: 'range', min: '0.5', max: '2', step: '0.05' });
   figureSize.value = '1';
   figureSize.oninput = () => { figure = Number(figureSize.value); };
@@ -292,7 +293,7 @@ export function startEditor(): void {
     el('div', { className: 'controls elements' }, el('h2', { textContent: '3. Elemente auf die Flächen ziehen' }), palette),
     ruleRows,
     el('div', { className: 'controls' },
-      el('h2', { textContent: '5. Spielen' }), qr, gameHint, players, startRound,
+      el('h2', { textContent: '5. Spielen' }), qr, gameHint, players, startRound, endRound,
       el('label', { title: 'Kleiner für enge Regale, größer für eine leere Wand' }, 'Größe der Figuren', figureSize)),
   );
   const scanQr = el('canvas', { width: 480, height: 480 });
@@ -547,6 +548,15 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
       : 'Fertig, aber noch ohne Möbel. Zeichne links deine Regale und Schränke ein und klicke noch einmal.');
   }
 
+  function chooseGame(id: GameId): void {
+    if (id === gameId) return;
+    gameId = id;
+    shownGame = '';
+    level = null;
+    refreshGame();
+    refreshRules();
+  }
+
   function refreshGame(): void {
     const open = output !== null && !output.closed;
     const key = JSON.stringify([open, game]);
@@ -566,7 +576,9 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
       dot.style.background = p.color;
       return el('li', {}, dot, el('span', { className: 'name', textContent: p.name }), p.local ? p.local : p.rtt ? `${Math.round(p.rtt / 2)} ms` : '…');
     }));
-    startRound.disabled = !game?.players.length || game.phase !== 'lobby';
+    startRound.disabled = !game?.players.length || game.phase === 'won';
+    startRound.textContent = game?.paused ? 'Weiter' : !game || game.phase === 'lobby' ? 'Runde starten' : 'Pause';
+    endRound.hidden = !game || game.phase === 'lobby';
   }
 
   // ---------- Zustand ----------
@@ -1305,6 +1317,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
       if (found) tell({ type: 'media', file: found });
       return;
     }
+    if (e.data?.type === 'choose' && e.source === output && mode === 'game') return chooseGame(e.data.game);
     if (e.data?.type !== 'hello') return;
     // Nach dem Neuladen dieser Seite meldet sich das offene Beamerfenster von selbst wieder.
     if (e.source !== output) {

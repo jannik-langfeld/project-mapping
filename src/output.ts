@@ -1,4 +1,4 @@
-import { GameSession } from './game/session';
+import { GameSession, type GameId } from './game/session';
 import { drawCross, drawGuide, drawMarks } from './guide';
 import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
 import { drawPanelFrames } from './game/hud';
@@ -78,7 +78,7 @@ export function startOutput(): void {
     if (e.data.type === 'frame') take(e.data.frame);
     else if (e.data.type === 'sound') { sound = e.data.sound; heard = performance.now(); }
     else if (e.data.type === 'media') media.add(e.data.file);
-    else if (e.data.type === 'start') session?.start();
+    else if (e.data.type === 'act') session?.act(e.data.act);
     else if (e.data.type === 'key') session?.key(e.data.key, e.data.down, false);
   });
   addEventListener('resize', resize);
@@ -93,6 +93,12 @@ export function startOutput(): void {
   resize();
   void keepAwake();
 
+  /** Spielwahl vom Handy: gilt hier sofort, das Bedienfenster zieht nach. */
+  const choose = (id: GameId): void => {
+    if (frame?.game) frame.game.id = id;
+    editor?.postMessage({ type: 'choose', game: id } satisfies ToEditor, targetOrigin);
+  };
+
   const loop = (): void => {
     requestAnimationFrame(loop);
     const now = performance.now();
@@ -101,7 +107,7 @@ export function startOutput(): void {
     const aspect = canvas.width / canvas.height;
     const game = frame?.game ?? null;
     if (game && session) session.play(game.id);
-    if (game && frame && !session) session = new GameSession(frame.map, aspect, game.size, game.id);
+    if (game && frame && !session) session = new GameSession(frame.map, aspect, game.size, game.id, choose);
     if (!game && session) {
       session.close();
       session = null;

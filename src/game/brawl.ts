@@ -35,6 +35,8 @@ export interface Fighter extends Player {
   /** Geglättete Zielrichtung, mit der gezeichnet und geschossen wird. */
   look: number;
   hurtWait: number;
+  /** Wer zuletzt getroffen hat; ihm gehört der Abschuss, auch wenn erst die Lava den Rest erledigt. */
+  hitBy: { player: Fighter; time: number } | null;
 }
 
 export const GRENADE_SPEED = 1050;
@@ -81,11 +83,13 @@ export class Brawl extends Arena<Fighter> {
   crates: Crate[] = [];
   private nextCrate = 3;
   private botThinks = 0;
+  /** Von wem die laufende Explosion stammt. */
+  private source: Fighter | null = null;
 
   protected create(base: Player): Fighter {
     return {
       ...base, hp: this.level.rules.health, lives: this.phase === 'lobby' ? this.level.rules.lives : 0, out: this.phase !== 'lobby',
-      weapon: 'blaster', ammo: Infinity, cooldown: 0, respawn: 0, shield: 1.5, hook: null, wantsShot: 0, look: 0, hurtWait: 0,
+      weapon: 'blaster', ammo: Infinity, cooldown: 0, respawn: 0, shield: 1.5, hook: null, wantsShot: 0, look: 0, hurtWait: 0, hitBy: null,
     };
   }
 
@@ -110,7 +114,7 @@ export class Brawl extends Arena<Fighter> {
   }
 
   private refill(p: Fighter): void {
-    Object.assign(p, { hp: this.level.rules.health, lives: this.level.rules.lives, out: false, respawn: 0, shield: 1.5, hook: null, stunned: 0 });
+    Object.assign(p, { hp: this.level.rules.health, lives: this.level.rules.lives, out: false, respawn: 0, shield: 1.5, hook: null, stunned: 0, hitBy: null });
     this.arm(p, 'blaster');
   }
 
@@ -191,7 +195,7 @@ export class Brawl extends Arena<Fighter> {
 
   private shootLaser(p: Fighter, dir: Vec2): void {
     const { a, b } = this.along(p, dir, 2600);
-    for (const { q } of this.onLine(p, a, b)) this.hurt(q, 38, dir.x * 420, dir.y * 420 - 150);
+    for (const { q } of this.onLine(p, a, b)) this.hurt(q, 38, dir.x * 420, dir.y * 420 - 150, p);
     const steps = Math.ceil(distance(a, b) / 30);
     for (let i = 1, left = 3; i <= steps && left > 0; i++) {
       if (this.machines?.hit(a.x + ((b.x - a.x) * i) / steps, a.y + ((b.y - a.y) * i) / steps, 6, 38)) left--;
@@ -205,7 +209,7 @@ export class Brawl extends Arena<Fighter> {
     const { a, b, free } = real.free ? this.along(p, dir, 800, true) : real;
     const caught = this.onLine(p, a, b)[0];
     if (caught) {
-      this.hurt(caught.q, 12, -dir.x * 1000, -dir.y * 1000 - 250);
+      this.hurt(caught.q, 12, -dir.x * 1000, -dir.y * 1000 - 250, p);
       this.beams.push({ a, b: this.center(caught.q), life: 0.25, color: WEAPONS.hook.color });
       return;
     }
@@ -247,10 +251,11 @@ export class Brawl extends Arena<Fighter> {
     this.hurt(p, 34, 0, 0);
   }
 
-  hurt(p: Fighter, damage: number, vx: number, vy: number): void {
+  hurt(p: Fighter, damage: number, vx: number, vy: number, by: Fighter | null = this.source): void {
     if (p.out || p.shield > 0 || this.phase === 'won') return;
     p.hook = null;
     this.shove(p, vx, vy);
+    if (by && by !== p) p.hitBy = { player: by, time: 4 };
     p.hp -= damage * this.level.rules.damage;
     this.emit('hit', p);
     if (p.hp > 0) return;
@@ -259,7 +264,10 @@ export class Brawl extends Arena<Fighter> {
     p.respawn = this.level.rules.respawn;
     this.emit('out', p);
     // Beim Aufwärmen in der Lobby kostet nichts ein Leben.
-    if (this.phase === 'play') p.lives--;
+    if (this.phase !== 'play') return;
+    p.lives--;
+    if (p.hitBy) this.emit('kill', p.hitBy.player);
+    p.hitBy = null;
   }
 
   protected harm(p: Fighter, damage: number, vx: number, vy: number): void {
@@ -289,7 +297,10 @@ export class Brawl extends Arena<Fighter> {
   protected blast(x: number, y: number, radius: number, damage: number, owner: Fighter | null): void {
     // Explosionen von Waffen treffen auch kurz nach einem anderen Treffer.
     if (owner) this.players.forEach((p) => { p.hurtWait = 0; });
+    const before = this.source;
+    this.source = owner;
     super.blast(x, y, radius, damage, owner);
+    this.source = before;
   }
 
   protected tick(dt: number): void {
@@ -299,6 +310,7 @@ export class Brawl extends Arena<Fighter> {
       p.shield = Math.max(0, p.shield - dt);
       p.wantsShot = Math.max(0, p.wantsShot - dt);
       p.hurtWait = Math.max(0, p.hurtWait - dt);
+      if (p.hitBy && (p.hitBy.time -= dt) <= 0) p.hitBy = null;
       moveLook(p, dt);
       const ready = !p.out && !p.hook && p.cooldown === 0 && p.stunned === 0 && this.phase !== 'countdown' && this.phase !== 'won';
       if (ready && (p.input.trigger || p.wantsShot > 0)) this.shoot(p);
@@ -366,7 +378,7 @@ export class Brawl extends Arena<Fighter> {
       if (s.kind === 'rocket' || s.kind === 'grenade') return boom();
       const v = Math.hypot(s.vx, s.vy);
       const push = s.kind === 'bullet' ? 300 : 130;
-      this.hurt(p, s.kind === 'bullet' ? 17 : 9, (s.vx / v) * push, (s.vy / v) * push - 60);
+      this.hurt(p, s.kind === 'bullet' ? 17 : 9, (s.vx / v) * push, (s.vy / v) * push - 60, s.owner);
       return false;
     }
     return true;

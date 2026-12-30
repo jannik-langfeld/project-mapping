@@ -46,14 +46,18 @@ Steht der Beamer anders, hilft **Raum neu anpassen** oder ein neuer Scan.
 ## Spielen
 
 1. Oben auf **Spiel** umschalten und **Beamer starten**.
-2. QR-Code mit dem Handy scannen, bis zu vier Leute im selben WLAN.
+2. QR-Code mit dem Handy scannen, bis zu vier Leute im selben WLAN. Namen eingeben und **Mitspielen** tippen.
 3. Spiel wählen und **Runde starten**.
 
 - **Regalklettern:** Links laufen, rechts oder mit Wischen nach oben springen. Wer zuerst fünf Sterne holt, gewinnt.
 - **Möbelkrieg:** Handy quer halten. Links ist ein Joystick zum Laufen und Hoch- und Runterzielen, rechts unten springen, darüber schießen. Kisten bringen neue Waffen. Jeder hat drei Leben, allein spielt man gegen den Computer.
 - **Panzerschlacht:** Reihum. Joystick links und rechts fährt, hoch und runter stellt das Rohr. Schießen halten lädt die Kraft auf, loslassen feuert. Der andere Knopf wechselt das Geschoss. Volltreffer kosten zwei von vier Leben, nahe Einschläge eins.
 
-In Möbelkrieg und Panzerschlacht wechselt der Knopf **Steuerung** am Handy zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
+Der Controller läuft im Vollbild. Nur auf dem iPhone geht das im Browser nicht.
+
+Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Statistik zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. In Möbelkrieg und Panzerschlacht wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
+
+Die Statistik gehört zum Namen und liegt im Browser des Laptops. Wer wieder mit demselben Namen spielt, zählt weiter, auch mit einem anderen Handy. Abgebrochene Runden zählen nicht.
 
 ### Level bauen
 
