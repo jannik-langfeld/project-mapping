@@ -19,13 +19,14 @@ const ICONS = {
   tanks: 'M3 14h18l-2 5H5zM8 14l1-4h6l1 4M14 10l7-4',
 };
 export type IconName = keyof typeof ICONS;
-export function icon(name: IconName): SVGSVGElement {
+export const icon = (name: IconName): SVGSVGElement => strokes(ICONS[name]);
+export function strokes(d: string): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', ICONS[name]);
+  path.setAttribute('d', d);
   svg.append(path);
   return svg;
 }

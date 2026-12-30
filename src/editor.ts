@@ -1,4 +1,6 @@
 import { el } from './dom';
+import { symbol, type SymbolName } from './icons';
+import { icon as gameIcon } from './net/art';
 import { ANIMATIONS, effectById, MOODS, type Mood } from './effects';
 import { contains, distance, type Vec2 } from './geometry';
 import { drawLevel } from './game/draw';
@@ -38,14 +40,14 @@ type Drag =
   | { kind: 'mark'; index: number; start: Vec2; origin: Vec2; moved: boolean }
   | { kind: 'draw'; start: Vec2; end: Vec2 };
 
-const TOOLS: { id: Tool; label: string; icon: string; tip: string; game?: boolean }[] = [
-  { id: 'select', label: 'Auswählen', icon: '⬚', tip: 'Fläche anklicken, Ecken oder die ganze Fläche ziehen. Umschalt halten für feine Bewegung, Strg und Klick wählt mehrere, Rechtsklick öffnet Einstellungen.' },
-  { id: 'quad', label: 'Viereck', icon: '▱', tip: 'Viereck aufziehen. Danach schiebst du die vier Ecken einzeln an die richtige Stelle.' },
-  { id: 'ellipse', label: 'Kreis', icon: '◯', tip: 'Kreis aufziehen, zum Beispiel für Uhren, Lampen oder Teller.' },
-  { id: 'polygon', label: 'Freie Form', icon: '✎', tip: 'Punkt für Punkt klicken. Klick auf den ersten Punkt oder Enter schließt die Form, Esc bricht ab.' },
-  { id: 'line', label: 'Linie', icon: '╱', tip: 'Linie ziehen, zum Beispiel für ein Regalbrett oder eine Decke. Im Spiel wählst du rechts, was sie bedeutet.' },
-  { id: 'step', label: 'Hilfslinie', icon: '┅', game: true, tip: 'Linie ziehen, auf der Figuren stehen können. Eine vorhandene Hilfslinie anklicken und ziehen verschiebt sie.' },
-  { id: 'field', label: 'Spielfeld', icon: '⛶', game: true, tip: 'Zieh die Kanten oder Ecken des Spielfelds. Die Unterkante ist der Boden. Kleine Punkte fügen eine neue Ecke hinzu, Entf entfernt eine.' },
+const TOOLS: { id: Tool; label: string; icon: SymbolName; tip: string; game?: boolean }[] = [
+  { id: 'select', label: 'Auswählen', icon: 'select', tip: 'Fläche anklicken, Ecken oder die ganze Fläche ziehen. Umschalt halten für feine Bewegung, Strg und Klick wählt mehrere, Rechtsklick öffnet Einstellungen.' },
+  { id: 'quad', label: 'Viereck', icon: 'quad', tip: 'Viereck aufziehen. Danach schiebst du die vier Ecken einzeln an die richtige Stelle.' },
+  { id: 'ellipse', label: 'Kreis', icon: 'ellipse', tip: 'Kreis aufziehen, zum Beispiel für Uhren, Lampen oder Teller.' },
+  { id: 'polygon', label: 'Freie Form', icon: 'polygon', tip: 'Punkt für Punkt klicken. Klick auf den ersten Punkt oder Enter schließt die Form, Esc bricht ab.' },
+  { id: 'line', label: 'Linie', icon: 'line', tip: 'Linie ziehen, zum Beispiel für ein Regalbrett oder eine Decke. Im Spiel wählst du rechts, was sie bedeutet.' },
+  { id: 'step', label: 'Hilfslinie', icon: 'step', game: true, tip: 'Linie ziehen, auf der Figuren stehen können. Eine vorhandene Hilfslinie anklicken und ziehen verschiebt sie.' },
+  { id: 'field', label: 'Spielfeld', icon: 'field', game: true, tip: 'Zieh die Kanten oder Ecken des Spielfelds. Die Unterkante ist der Boden. Kleine Punkte fügen eine neue Ecke hinzu, Entf entfernt eine.' },
 ];
 
 const GAMES: { id: GameId; name: string; text: string; keys: string }[] = [
@@ -111,34 +113,39 @@ export function startEditor(): void {
   const roomName = el('input', { className: 'room-name', maxLength: 60, ariaLabel: 'Name des Raums' });
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
   const status = el('span', { className: 'status' });
-  const beamer = el('button', { className: 'primary', textContent: 'Beamer starten' });
+  const beamerLabel = el('span', { textContent: 'Beamer starten' });
+  const beamer = el('button', { className: 'primary' }, symbol('beamer'), beamerLabel);
   const blackout = el('button', { textContent: 'Schwarz', title: 'Beamerbild schwarz schalten (B)' });
   const guideToggle = el('input', { type: 'checkbox', checked: true });
-  const undoButton = el('button', { textContent: '↶', title: 'Rückgängig (Strg+Z)', ariaLabel: 'Rückgängig' });
-  const redoButton = el('button', { textContent: '↷', title: 'Wiederholen (Strg+Y)', ariaLabel: 'Wiederholen' });
+  const undoButton = el('button', { className: 'square', title: 'Rückgängig (Strg+Z)', ariaLabel: 'Rückgängig' }, symbol('undo'));
+  const redoButton = el('button', { className: 'square', title: 'Wiederholen (Strg+Y)', ariaLabel: 'Wiederholen' }, symbol('redo'));
   const button = (textContent: string, title: string, onclick: () => void): HTMLButtonElement =>
     el('button', { textContent, title, onclick });
 
   const modes = el('div', { className: 'modes' }, button('Show', 'Animationen auf Flächen zeigen', () => setMode('show')), button('Spiel', 'Auf deinen Flächen spielen', () => setMode('game')));
 
+  modes.children[0].prepend(symbol('show'));
+  modes.children[1].prepend(symbol('game'));
+
   const header = el(
     'header', {},
     modes,
-    rooms, roomName,
-    button('Neu', 'Neuen, leeren Raum anlegen', () => { store.add(emptyMap(`Raum ${store.maps.length + 1}`)); switched(); }),
-    button('Löschen', 'Diesen Raum löschen', removeRoom),
-    button('Sichern', 'Raum samt Programm und Bildern als Datei herunterladen', () => void exportRoom()),
-    button('Öffnen', 'Gesicherten Raum laden', () => file.click()),
+    el('div', { className: 'room' },
+      rooms, roomName,
+      button('Neu', 'Neuen, leeren Raum anlegen', () => { store.add(emptyMap(`Raum ${store.maps.length + 1}`)); switched(); }),
+      button('Löschen', 'Diesen Raum löschen', removeRoom),
+      button('Sichern', 'Raum samt Programm und Bildern als Datei herunterladen', () => void exportRoom()),
+      button('Öffnen', 'Gesicherten Raum laden', () => file.click())),
     file,
     el('span', { className: 'gap' }),
     undoButton, redoButton,
-    el('label', { title: 'Griffe und Mauszeiger auch auf der Wand zeigen' }, guideToggle, ' Griffe auf der Wand'),
+    el('label', { className: 'check', title: 'Griffe und Mauszeiger auch auf der Wand zeigen' }, guideToggle, 'Griffe'),
     blackout, status, beamer,
   );
 
   const toolbar = el('div', { className: 'tools' });
   const toolButtons = TOOLS.map((t) => {
-    const b = el('button', { title: t.tip, onclick: () => setTool(t.id) }, el('span', { className: 'icon', textContent: t.icon }), t.label);
+    const b = el('button', { title: t.tip, onclick: () => setTool(t.id) }, symbol(t.icon), t.label);
     if (t.game) b.classList.add('only-game');
     toolbar.append(b);
     return b;
@@ -146,7 +153,12 @@ export function startEditor(): void {
   const list = el('ul', { className: 'surfaces' });
   const grouping = el('div', { className: 'row grouping' });
   const moods = el('div', { className: 'moods' });
-  MOODS.forEach((m) => moods.append(button(m.name, `Alle Flächen im Stil „${m.name}“ einrichten`, () => applyMood(m))));
+  MOODS.forEach((m) => {
+    const b = button(m.name, `Alle Flächen im Stil „${m.name}“ einrichten`, () => applyMood(m));
+    const [[a1, a2], [b1, b2]] = m.palettes;
+    b.style.setProperty('--tint', `linear-gradient(100deg, ${a1}, ${a2} 40%, ${b1} 70%, ${b2})`);
+    moods.append(b);
+  });
   moods.append(button('Überrasch mich', 'Bunt gemischt', surprise));
 
   // ---------- Musik ----------
@@ -231,7 +243,8 @@ export function startEditor(): void {
     el('strong', { textContent: 'Zieh deine erste Fläche auf' }),
     'Wähle links Viereck, Kreis oder freie Form und zeichne hier, wo an der Wand etwas leuchten soll.',
   );
-  const stage = el('div', { className: 'stage' }, canvas, overlay, empty);
+  const aura = el('canvas', { className: 'aura', width: 48, height: 27 });
+  const stage = el('div', { className: 'stage' }, aura, canvas, overlay, empty);
   const tip = el('p', { className: 'tip' });
   const media = new MediaPool();
   const program = timeline({ map: () => store.map, selected: () => selected, select, changed, refresh, say });
@@ -241,7 +254,12 @@ export function startEditor(): void {
   });
   const main = el('main', {}, stage, tip, program.element);
   const qr = el('canvas', { width: 480, height: 480, className: 'qr' });
-  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => button(g.name, g.text, () => chooseGame(g.id))));
+  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => {
+    const b = button(g.name, g.text, () => chooseGame(g.id));
+    b.prepend(gameIcon(g.id));
+    return b;
+  }));
+  const step = (n: number, words: string): HTMLElement => el('h2', {}, el('b', { textContent: String(n) }), words);
   const gameText = el('p', { className: 'none' });
   const gameHint = el('p', { className: 'none' });
   const players = el('ul', { className: 'players' });
@@ -271,13 +289,13 @@ export function startEditor(): void {
     'div', { className: 'game-panel controls' },
     gameChoice, gameText,
     el('div', { className: 'controls' },
-      el('h2', { textContent: '1. Spielfeld eingrenzen' }),
+      step(1, 'Spielfeld eingrenzen'),
       el('div', { className: 'row' },
         button('Grenzen ziehen', 'Kanten und Ecken des Spielfelds verschieben, unten liegt der Boden', () => setTool('field')),
         button('Ganzes Bild', 'Spielfeld wieder so groß wie das Beamerbild machen', () => { store.map.field = fullField(); changed(); })),
     ),
     el('div', { className: 'controls' },
-      el('h2', { textContent: '2. Level erstellen' }),
+      step(2, 'Level erstellen'),
       el('div', { className: 'row wide' }, el('button', { className: 'primary make', textContent: 'Level erstellen', title: 'Verteilt passende Elemente und Stufen auf deine Flächen. Noch einmal klicken würfelt neu.', onclick: makeLevel }), densitySelect),
       el('label', { className: 'check', title: 'Fügt fehlende Stufen im Spiel von selbst hinzu' }, autoSteps, ' Stufen automatisch ergänzen'),
       lostText, addSteps,
@@ -292,11 +310,12 @@ export function startEditor(): void {
       }),
     ),
     roles,
-    el('div', { className: 'controls elements' }, el('h2', { textContent: '3. Elemente auf die Flächen ziehen' }), palette),
+    el('div', { className: 'controls elements' }, step(3, 'Elemente auf die Flächen ziehen'), palette),
     ruleRows,
     el('div', { className: 'controls' },
-      el('h2', { textContent: '5. Spielen' }), qr, gameHint, players, startRound, endRound,
+      step(5, 'Spielen'), qr, gameHint, players,
       el('label', { title: 'Kleiner für enge Regale, größer für eine leere Wand' }, 'Größe der Figuren', figureSize)),
+    el('div', { className: 'launch' }, startRound, endRound),
   );
   const scanQr = el('canvas', { width: 480, height: 480 });
   const scanText = el('p', {});
@@ -306,7 +325,7 @@ export function startEditor(): void {
   document.body.append(
     header,
     el('aside', { className: 'left' }, el('h2', { textContent: 'Fläche zeichnen' }), toolbar,
-      el('button', { className: 'scan-start', textContent: 'Mit dem Handy scannen', title: 'Der Beamer zeigt Streifen, das Handy filmt sie. Danach tippst du deine Möbel auf dem Foto an.', onclick: () => setScanning(true) }), el('h2', { textContent: 'Flächen' }), list, grouping, el('h2', { textContent: 'Beamer steht anders?' }), alignBox, el('div', { className: 'only-show' }, el('h2', { textContent: 'Musik' }), soundBox, el('h2', { textContent: 'Stimmung für alle' }), moods)),
+      el('button', { className: 'scan-start', title: 'Der Beamer zeigt Streifen, das Handy filmt sie. Danach tippst du deine Möbel auf dem Foto an.', onclick: () => setScanning(true) }, symbol('scan'), 'Mit dem Handy scannen'), el('h2', { textContent: 'Flächen' }), list, grouping, el('h2', { textContent: 'Beamer steht anders?' }), alignBox, el('div', { className: 'only-show' }, el('h2', { textContent: 'Musik' }), soundBox, el('h2', { textContent: 'Stimmung für alle' }), moods)),
     main,
     el('aside', { className: 'right' }, el('div', { className: 'show-panel' }, looks.controls, el('h2', { textContent: 'Animationen' }), looks.gallery), gamePanel),
   );
@@ -410,7 +429,7 @@ export function startEditor(): void {
   function refreshRules(): void {
     const { rules } = store.map;
     ruleRows.replaceChildren(
-      el('h2', { textContent: '4. Spieleinstellungen' }),
+      step(4, 'Spieleinstellungen'),
       ...rulesOf(gameId).map((o) => dial(o, rules[o.key], (v) => { rules[o.key] = v; })),
       button('Standardwerte', 'Alle Spieleinstellungen zurücksetzen', () => { store.map.rules = defaultRules(); changed(); refreshRules(); }),
     );
@@ -812,9 +831,11 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
 
   function surfaceRow(s: Surface): HTMLLIElement {
     const at = surfaces().indexOf(s);
-    const act = (textContent: string, label: string, run: () => void): HTMLButtonElement =>
-      el('button', { textContent, title: label, ariaLabel: `${s.name}: ${label}`, onclick: (e) => { e.stopPropagation(); run(); } });
-    const up = act('↑', 'nach vorne', () => {
+    const act = (name: SymbolName, label: string, run: () => void): HTMLButtonElement =>
+      el('button', { title: label, ariaLabel: `${s.name}: ${label}`, onclick: (e) => { e.stopPropagation(); run(); } }, symbol(name));
+    const tint = el('i', { className: 'tint' });
+    if (glows(s)) tint.style.background = `linear-gradient(${s.color1}, ${s.color2})`;
+    const up = act('up', 'nach vorne', () => {
       surfaces().splice(at, 1);
       surfaces().splice(at + 1, 0, s);
       changed();
@@ -824,10 +845,11 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     return el(
       'li',
       { className: chosen().includes(s) ? 'on' : '', onclick: (e) => (e.ctrlKey || e.metaKey ? toggle(s.id) : select(s.id)) },
-      act(s.visible ? '●' : '○', s.visible ? 'ausblenden' : 'einblenden', () => { s.visible = !s.visible; changed(); refresh(); }),
+      tint,
+      act(s.visible ? 'eye' : 'hidden', s.visible ? 'ausblenden' : 'einblenden', () => { s.visible = !s.visible; changed(); refresh(); }),
       el('span', { className: 'name', textContent: s.group ? `⛓ ${s.name}` : s.name }),
       up,
-      act('✕', 'löschen', () => removeSurface(s.id)),
+      act('close', 'löschen', () => removeSurface(s.id)),
     );
   }
 
@@ -1502,12 +1524,25 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     if (status.textContent !== text) status.textContent = text;
     status.classList.toggle('live', open);
     const label = output && !output.closed ? 'Beamer zeigen' : 'Beamer starten';
-    if (beamer.textContent !== label) beamer.textContent = label;
+    if (beamerLabel.textContent !== label) beamerLabel.textContent = label;
   }
 
   let drawn = 0;
   let touched = 0;
   for (const type of ['pointerdown', 'pointermove', 'wheel']) addEventListener(type, () => { touched = performance.now(); }, { passive: true });
+  const halo = aura.getContext('2d')!;
+  let shone = 0;
+  /** Das Bild der Show strahlt über den Rand der Bühne. Winzig gerechnet, nur achtmal je Sekunde und nie im Spiel. */
+  function shine(now: number): void {
+    if (now - shone < 120) return;
+    shone = now;
+    halo.globalAlpha = 0.3;
+    halo.filter = 'none';
+    halo.fillStyle = '#000';
+    halo.fillRect(0, 0, 48, 27);
+    halo.filter = 'blur(3px) brightness(5) saturate(1.4)';
+    halo.drawImage(canvas, 8, 4.5, 32, 18);
+  }
   function loop(now: number): void {
     requestAnimationFrame(loop);
     // Beide Fenster teilen sich Prozessor und Grafik. Solange hier niemand etwas tut, gehört die Leistung dem Spiel an der Wand.
@@ -1521,7 +1556,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     else renderer.draw(mode === 'game' ? dim(lit, 0.4) : lit, aspect, clock(), sound);
     drawOverlay();
     sendFrame(now);
-    if (mode === 'show') looks.tick(sound);
+    if (mode === 'show') { looks.tick(sound); shine(now); }
     else if (mode === 'game' && (!output || output.closed)) { game = null; refreshGame(); }
     showStatus(now);
   }

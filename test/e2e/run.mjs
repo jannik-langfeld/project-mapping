@@ -473,6 +473,40 @@ const scenarios = {
 };
 
 const shows = {
+  /** Bilder vom Bedienfenster: leer, Show und Spiel. Im Spiel darf sich dort nichts dauerhaft bewegen, das kostet Bilder an der Wand. */
+  async bedienung(env) {
+    const pic = (page, name) => page.screenshot({ path: `${SHOTS}/bedienung-${name}.png` });
+    const moving = (page) => page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity && a.effect.target.checkVisibility()).length);
+    const fits = (page) => page.evaluate(() => ['header', '.left', '.right'].every((q) => { const e = document.querySelector(q); return e.scrollWidth <= e.clientWidth; }));
+    const empty = await stage(env, { version: 1, name: 'Neu', surfaces: [] });
+    await empty.editor.waitForTimeout(400);
+    await pic(empty.editor, 'leer');
+    await empty.close();
+    const show = await stage(env, {
+      version: 1, name: 'Wohnzimmer',
+      surfaces: [surface('neon', 0.06, 0.12, 0.25, 0.7), surface('aquarium', 0.38, 0.3, 0.24, 0.25), surface('kaleido', 0.7, 0.2, 0.2, 0.36, 'ellipse')],
+    });
+    await show.editor.click('.plus');
+    await show.editor.waitForTimeout(2500);
+    assert.ok(await fits(show.editor), 'Show passt in die Breite');
+    await pic(show.editor, 'show');
+    await show.close();
+    const r = await room(env, 'Möbelkrieg');
+    await r.editor.click('button.make');
+    await r.editor.mouse.move(600, 60);
+    await until(async () => (await moving(r.editor)) === 0, 'keine Daueranimation im Spiel');
+    await r.editor.waitForTimeout(400);
+    assert.ok(await fits(r.editor), 'Spiel passt in die Breite');
+    await pic(r.editor, 'spiel');
+    await r.editor.locator('.items button').first().scrollIntoViewIfNeeded();
+    await r.editor.locator('aside.right').evaluate((a) => a.scrollBy(0, 300));
+    const box = await r.editor.locator('.overlay').boundingBox();
+    await r.editor.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.8, { button: 'right' });
+    await r.editor.waitForTimeout(400);
+    await pic(r.editor, 'elemente');
+    await r.close();
+  },
+
   /** Jede Animation auf einem Bild, je zwölf zusammen; ein kaputter Shader meldet sich als Fehler. */
   async animationen(env) {
     const r = await stage(env, { version: 1, name: 'Alle', surfaces: [surface('neon', 0, 0, 0.1, 0.1)] });

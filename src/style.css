@@ -126,10 +126,10 @@ main { min-width: 0; display: flex; flex-direction: column; align-items: center;
 .track .name { background: none; border-color: transparent; padding: 1px 6px; text-align: left; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track.on .name { color: var(--accent); }
 .lane { position: relative; height: 22px; background: #12151b; border-radius: 5px; }
-.bar { position: absolute; inset: 0 auto 0 0; display: flex; align-items: center; justify-content: space-between; border-radius: 5px; border: 1px solid rgba(255, 255, 255, .25); overflow: hidden; cursor: grab; touch-action: none; font-size: 12px; user-select: none; }
-.bar span { overflow: hidden; white-space: nowrap; text-shadow: 0 1px 2px #000; pointer-events: none; }
-.bar.off { opacity: .25; }
-.grip { flex: none; width: 8px; height: 100%; background: rgba(255, 255, 255, .45); cursor: ew-resize; }
+.lane .bar { position: absolute; inset: 0 auto 0 0; display: flex; align-items: center; justify-content: space-between; border-radius: 5px; border: 1px solid rgba(255, 255, 255, .25); overflow: hidden; cursor: grab; touch-action: none; font-size: 12px; user-select: none; }
+.lane .bar span { overflow: hidden; white-space: nowrap; text-shadow: 0 1px 2px #000; pointer-events: none; }
+.lane .bar.off { opacity: .25; }
+.lane .grip { flex: none; width: 8px; height: 100%; background: rgba(255, 255, 255, .45); cursor: ew-resize; }
 .needle { position: absolute; top: 0; bottom: 0; width: 2px; background: #5cf08c; left: calc(var(--name) + (100% - var(--name)) * var(--at, 0)); pointer-events: none; }
 .output { background: #000; overflow: hidden; cursor: none; }
 .output canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
@@ -243,7 +243,7 @@ main { min-width: 0; display: flex; flex-direction: column; align-items: center;
 .tilt button { font-size: 13px; }
 .gauge { position: relative; width: 112px; height: 56px; }
 .gauge::before { content: ''; position: absolute; left: 20px; right: 20px; top: 27px; height: 2px; background: rgba(255, 255, 255, .2); }
-.needle {
+.gauge .needle {
   position: absolute; left: 14px; top: 8px; width: 84px; height: 40px; border-radius: 10px; border: 3px solid var(--player);
   background: color-mix(in srgb, var(--player) 14%, transparent);
 }
