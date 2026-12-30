@@ -8,6 +8,7 @@ import { buildLevel, snap } from '../src/game/level';
 import { POWERS } from '../src/game/machines';
 import { defaultPanels } from '../src/game/hud';
 import { Screens } from '../src/game/screens';
+import { Stats } from '../src/game/stats';
 import { Tanks } from '../src/game/tanks';
 import { createSurface, emptyMap, type RoomMap } from '../src/model';
 
@@ -115,6 +116,9 @@ it('zeichnet alles, was im Spiel vorkommt, ohne abzubrechen', () => {
 it('zeichnet Lobby, Punkte, Countdown, Pause und Sieger, im Spiel aber nur bei Ã„nderungen neu', () => {
   const { ctx, depth } = strict();
   const panels = defaultPanels();
+  const stats = new Stats({ getItem: () => null, setItem: () => undefined });
+  stats.add('Maximiliane 2', 'climb', { won: true, rivals: 1, contest: true, style: 1, marks: { stars: 5, pace: 2.345 } });
+  const board = stats.board();
   const level = buildLevel(room, A, 1);
   for (const Kind of [Brawl, Climb, Tanks]) {
     const g = new Kind(level, 1);
@@ -123,8 +127,8 @@ it('zeichnet Lobby, Punkte, Countdown, Pause und Sieger, im Spiel aber nur bei Ã
     const show = (seconds: number, move = false): void => {
       for (let i = 0; i < seconds * 60; i++) {
         if (move) g.update(1 / 60);
-        screens.lobby(ctx, g, panels, { url: 'https://beispiel.de/#spiel=abcd', ready: t > 0.5, error: '' }, t);
-        screens.over(ctx, g, panels, (t += 1 / 60));
+        screens.lobby(ctx, g, panels, { url: 'https://beispiel.de/#spiel=abcd', ready: t > 0.5, error: '' }, t, t > 0.7);
+        screens.over(ctx, g, panels, (t += 1 / 60), t > 0.7 ? board : undefined);
       }
     };
     g.join('a')!.name = 'Maximiliane 2';

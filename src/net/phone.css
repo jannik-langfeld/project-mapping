@@ -17,15 +17,15 @@
 }
 .phone button { font: inherit; color: var(--text); }
 /* Auf dem Handy bleibt :hover nach einem Tipp hängen und würde sonst die Kante löschen. */
-.phone button:hover { background: var(--edge); }
+.phone button:is(:hover, .on) { background: var(--edge); }
 .phone svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .phone .flash { position: absolute; inset: 0; z-index: 4; opacity: 0; pointer-events: none; background: radial-gradient(closest-side, transparent 60%, var(--player) 130%); }
 
 /* Abgeschrägte Metalltafel: Die Fläche selbst ist die leuchtende Kante, ::before das dunkle Innere, ::after das Licht beim Drücken. */
-.pad, .tile, .plain, .start, .open-menu, .join .go, .field, .ranking .row, .mine .card {
+.pad, .tile, .plain, .start, .open-menu, .join .go, .field, .ranking .row {
   position: relative; isolation: isolate; border: 0; border-radius: 0; clip-path: var(--shape); background: var(--edge);
 }
-:is(.pad, .tile, .plain, .start, .open-menu, .join .go, .ranking .row, .mine .card)::before {
+:is(.pad, .tile, .plain, .start, .open-menu, .join .go, .ranking .row)::before {
   content: ''; position: absolute; inset: 2px; z-index: -1; clip-path: var(--shape); background: var(--fill);
 }
 :is(.pad, .tile, .plain, .start, .open-menu, .join .go)::after {
@@ -116,7 +116,7 @@
 .ranking { display: grid; gap: 6px; }
 .ranking .row {
   --cut: 9px; --edge: #2b3550; --fill: linear-gradient(90deg, #1b2233, #0d111b);
-  display: grid; grid-template-columns: 34px minmax(0, 1fr) repeat(4, minmax(46px, .32fr)); align-items: center; gap: 6px; padding: 9px 12px; font-size: 17px;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) repeat(var(--cols, 4), minmax(46px, .32fr)); align-items: center; gap: 6px; padding: 9px 12px; font-size: 17px;
   font-variant-numeric: tabular-nums; animation: rise .32s ease-out backwards; animation-delay: calc(var(--i, 0) * 35ms);
 }
 .ranking .row > span { text-align: right; }
@@ -131,10 +131,46 @@
   background: linear-gradient(90deg, color-mix(in srgb, var(--player) 30%, transparent), var(--player)); animation: fill .7s .15s cubic-bezier(.2, .8, .2, 1) backwards;
 }
 .sheet h3 { margin: 16px 0 8px; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: #8593ab; }
-.mine { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-bottom: 6px; }
-.mine .card { --edge: #2b3550; --fill: linear-gradient(165deg, #1b2233, #0d111b); display: grid; justify-items: center; gap: 4px; padding: 14px 8px; text-align: center; font-size: 14px; color: #b4bfd1; }
-.mine .card strong { font-size: 16px; color: var(--text); }
-.mine .card svg { width: 34px; height: 34px; color: var(--player); }
+.gain { background: linear-gradient(90deg, color-mix(in srgb, var(--tone, var(--player)) 30%, transparent), var(--tone, var(--player))); }
+
+/* Bestenliste */
+.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 8px; margin-bottom: 10px; }
+.tabs .plain { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 8px; font-size: 15px; min-width: 0; }
+.tabs svg { width: 20px; height: 20px; flex: none; color: var(--player); }
+.tabs .on { --edge: var(--player); --fill: linear-gradient(165deg, color-mix(in srgb, var(--player) 40%, #0d111b), #0d111b 85%); }
+.hall { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 18px; }
+.hall > p { grid-column: 1 / -1; }
+.podium { display: grid; grid-template-columns: 1fr 1.12fr 1fr; align-items: end; gap: 6px; text-align: center; }
+.place { --tone: #46536e; min-width: 0; display: grid; justify-items: center; font-size: 13px; color: #b4bfd1; animation: appear .4s ease-out backwards; }
+.place.p3 { animation-delay: .1s; }
+.place.p2 { animation-delay: .3s; }
+.place.p1 { animation-delay: .5s; }
+.place .soldier { width: min(74%, 96px); margin-bottom: -4px; }
+.place.p1 .soldier { width: min(92%, 128px); }
+.place strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 700; color: var(--tone); }
+.place.p1 strong { font-size: 19px; }
+.step {
+  width: 100%; margin-top: 6px; display: grid; place-items: center; transform-origin: 50% 100%; animation: grow .5s cubic-bezier(.2, .9, .3, 1.1) backwards; animation-delay: inherit;
+  clip-path: polygon(12px 0, 100% 0, 100% 100%, 0 100%, 0 12px); border-top: 3px solid var(--tone);
+  background: linear-gradient(color-mix(in srgb, var(--tone) 50%, #0d111b), color-mix(in srgb, var(--tone) 8%, transparent));
+}
+.step b { font-size: 30px; font-weight: 700; color: #fff; }
+.p1 .step { height: 84px; border-top-color: #ffcf4a; }
+.p1 .step b { font-size: 44px; color: #ffcf4a; }
+.p2 .step { height: 58px; }
+.p3 .step { height: 42px; }
+.wall { width: 100%; margin-top: 12px; }
+.records { display: grid; gap: 6px; padding-bottom: 6px; }
+.records .card {
+  --cut: 9px; --tone: var(--player); position: relative; isolation: isolate; clip-path: var(--shape); background: color-mix(in srgb, var(--tone) 45%, #1b2233);
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 9px 14px;
+  animation: rise .32s ease-out backwards; animation-delay: calc(var(--i, 0) * 45ms + .15s);
+}
+.records .card::before { content: ''; position: absolute; inset: 2px; z-index: -1; clip-path: var(--shape); background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 16%, #131927), #0d111b); }
+.records svg { width: 28px; height: 28px; color: var(--tone); }
+.records small { display: block; font-size: 13px; color: #a5b1c5; }
+.records strong { font-size: 17px; font-weight: 700; color: var(--tone); }
+.records b { font-size: 22px; font-weight: 700; white-space: nowrap; }
 
 .join {
   --player: var(--accent);
@@ -163,7 +199,13 @@
   .phone:not(.shooter) .sheet .grid { grid-template-columns: 1fr 1fr; }
   .phone:not(.shooter) .sheet .go:nth-last-child(odd) { grid-column: 1 / -1; }
   .phone:not(.shooter) .sheet .cards { grid-template-columns: 1fr; }
-  .phone:not(.shooter) .ranking .row { grid-template-columns: 22px minmax(0, 1fr) repeat(4, 45px); gap: 3px; padding-inline: 9px; font-size: 15px; }
+  .phone:not(.shooter) .hall { grid-template-columns: minmax(0, 1fr); }
+  .phone:not(.shooter) .tabs { gap: 5px; }
+  .phone:not(.shooter) .tabs .plain { flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 10.5px; }
+  .phone:not(.shooter) .sheet .head { gap: 8px; }
+  .phone:not(.shooter) .sheet .head strong { font-size: 18px; letter-spacing: .03em; }
+  .phone:not(.shooter) .sheet .head .plain { padding-inline: 12px; }
+  .phone:not(.shooter) .ranking .row { grid-template-columns: 22px minmax(0, 1fr) repeat(var(--cols, 4), 50px); gap: 3px; padding-inline: 9px; font-size: 15px; }
   .phone:not(.shooter) .ranking .heads { font-size: 11px; }
 }
 /* Quer gehalten passt die Truppe neben das Formular. */
@@ -174,6 +216,7 @@
 
 @keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.96); } }
+@keyframes grow { from { transform: scaleY(0); } }
 @keyframes fill { from { transform: scaleX(0); } }
 @keyframes float { from { transform: translateY(3px); } to { transform: translateY(-5px); } }
 @keyframes drift { from { transform: translate(-4%, -3%); } to { transform: translate(14%, 10%); } }

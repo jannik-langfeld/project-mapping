@@ -3,7 +3,7 @@ import { BOT, IDLE, MAX_PLAYERS, RADIUS, type Arena, type Player } from '../src/
 import { aimDirection, Brawl, lookDirection, type WeaponId } from '../src/game/brawl';
 import { Climb } from '../src/game/climb';
 import { buildLevel, crossing, JUMP_HEIGHT, JUMP_REACH, topEdges, type Level } from '../src/game/level';
-import { Stats } from '../src/game/stats';
+import { scoreOf, Stats } from '../src/game/stats';
 import { Tanks, type Tank } from '../src/game/tanks';
 import { createSurface, emptyMap, type Role, type RoomMap, type Surface } from '../src/model';
 import { leanOf, Lift } from '../src/net/pads';
@@ -434,22 +434,64 @@ describe('Pause, Abschüsse und Statistik', () => {
     g.hurt(b, 999, 0, 0, b);
     a.shield = 0;
     g.hurt(a, 999, 0, 0, a);
-    expect(g.events.filter((e) => e.type === 'kill').map((e) => e.player)).toEqual([a]);
+    expect([g.marks.get('a'), g.marks.get('b')]).toEqual([{ kills: 1 }, {}]);
   });
 
-  it('zählt je Name weiter und übersteht kaputte Daten', () => {
-    const box = new Map<string, string>();
-    const storage = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
+  const memory = (start = '[]') => {
+    let saved = start;
+    return { getItem: () => saved, setItem: (_: string, v: string) => { saved = v; } };
+  };
+  const round = { won: false, rivals: 1, contest: true, style: 0, marks: {} };
+
+  it('zählt je Name weiter: Summen, beste Runde und schnellste Zeit', () => {
+    const storage = memory();
     const first = new Stats(storage);
-    first.add('Patrick', 'brawl', { rounds: 1, wins: 1, points: 3 });
+    first.add('Patrick', 'brawl', { ...round, won: true, rivals: 2, marks: { kills: 3 } });
+    first.add('Patrick', 'climb', { ...round, marks: { stars: 5, pace: 4 } });
     first.save();
-    const second = new Stats(storage);
-    second.add('patrick', 'brawl', { rounds: 1, wins: 0, points: 2 });
-    expect(second.rows('PATRICK')).toMatchObject([{ name: 'patrick', me: true, games: { brawl: { rounds: 2, wins: 1, points: 5 } } }]);
-    for (const bad of ['{', '{}', '[null,5,{"name":"X","games":{"climb":{"wins":"viele"}}}]']) {
-      storage.setItem('project-mapping-stats', bad);
-      expect(new Stats(storage).rows('').every((r) => r.games.climb.wins === 0)).toBe(true);
+    const next = new Stats(storage);
+    next.add('patrick', 'brawl', { ...round, marks: { kills: 2 } });
+    next.add('patrick', 'climb', { ...round, marks: { stars: 1, pace: 6 } });
+    next.add('Lena', 'climb', { ...round, won: true, marks: { stars: 2, pace: 3 } });
+    const { all, games, records } = next.board('PATRICK');
+    expect(all.map((r) => [r.rank, r.name, r.me, r.score, r.rounds, r.wins])).toEqual([[1, 'patrick', true, 8, 4, 1], [2, 'Lena', false, 3, 1, 1]]);
+    expect(games.brawl[0].values).toEqual({ kills: 5, best: 3 });
+    expect(games.climb.map((r) => r.values)).toEqual([{ stars: 2, pace: 3 }, { stars: 6, pace: 4 }]);
+    expect(records.map((r) => [r.game, r.key, r.name, r.value])).toEqual([
+      ['climb', 'stars', 'patrick', 6], ['climb', 'pace', 'Lena', 3], ['brawl', 'kills', 'patrick', 5], ['brawl', 'best', 'patrick', 3],
+    ]);
+  });
+
+  it('belohnt Siege gegen Menschen mehr als gegen den Computer und allein gar nicht', () => {
+    const s = (won: boolean, rivals: number, contest = true) => scoreOf({ won, rivals, contest });
+    expect([scoreOf({ ...round, coop: true, rivals: 0 }), scoreOf({ ...round, coop: true, won: true })]).toEqual([1, 3]);
+    expect([s(true, 3), s(true, 1), s(false, 3), s(true, 0), s(false, 0), s(true, 0, false)]).toEqual([7, 3, 1, 1, 0, 0]);
+  });
+
+  it('zeigt den eigenen Rang auch weit hinten, übernimmt alte Daten und übersteht kaputte', () => {
+    const many = new Stats(memory());
+    for (let i = 0; i < 12; i++) for (let k = 0; k <= i; k++) many.add(`P${i}`, 'tanks', round);
+    expect(many.board('P0').all.map((r) => r.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 12]);
+    const old = new Stats(memory('[{"name":"Max","games":{"climb":{"rounds":4,"wins":3,"points":17}}}]')).board();
+    expect(old.all[0]).toMatchObject({ name: 'Max', score: 10, rounds: 4, wins: 3 });
+    expect(old.games.climb[0].values).toEqual({ stars: 17 });
+    for (const bad of ['{', '{}', '[null,5,{"name":"X","style":-7,"games":{"climb":{"wins":"viele","values":7}}}]']) {
+      expect(new Stats(memory(bad)).board().all).toEqual([]);
     }
+  });
+
+  it('misst beim Klettern die Zeit je Stern ohne Countdown und Pause', () => {
+    const g = new Climb(buildLevel(room([]), 16 / 9, 1), 1);
+    const p = g.join('a')!;
+    g.start();
+    run(g, 4);
+    g.pause(true);
+    run(g, 5);
+    g.pause(false);
+    while (g.phase === 'play') { Object.assign(p, g.star); g.update(1 / 60); }
+    expect(g.marks.get('a')!.stars).toBe(STARS_TO_WIN);
+    expect(g.marks.get('a')!.pace * STARS_TO_WIN).toBeGreaterThan(0.9);
+    expect(g.marks.get('a')!.pace * STARS_TO_WIN).toBeLessThan(1.3);
   });
 });
 

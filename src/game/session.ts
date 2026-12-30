@@ -12,7 +12,7 @@ import { text } from './text';
 import { SHELLS, Tanks, type Tank } from './tanks';
 import { VIRTUAL_HEIGHT, type RoomMap } from '../model';
 import { Host } from '../net/host';
-import { joinUrl, NAME_LENGTH, type GameId, type Phase, type PhoneAction, type RoundAction, type Tally, type ToPhone } from '../net/protocol';
+import { joinUrl, NAME_LENGTH, type Board, type GameId, type Phase, type PhoneAction, type RoundAction, type ToPhone } from '../net/protocol';
 
 export type { GameId };
 type Game = Climb | Brawl | Tanks;
@@ -44,8 +44,8 @@ export class GameSession {
   /** Namen je Handy, auch über einen Verbindungsabbruch hinweg. */
   private names = new Map<string, string>();
   private stats = new Stats();
-  /** Was die laufende Runde bringt; erst der Sieg schreibt es in die Statistik. */
-  private round: Map<string, Tally> | null = null;
+  /** Bestenliste auf der Wand, bis die Zeit um ist oder die Runde beginnt. */
+  private hall: { board: Board; left: number } | null = null;
   private keyJumps = 0;
   private keyShots = 0;
   private stop = new AbortController();
@@ -86,7 +86,6 @@ export class GameSession {
       const next = p.token === BOT ? null : this.game.join(p.token);
       if (next) next.name = p.name;
     }
-    this.round = null;
     this.particles = [];
     this.told.clear();
   }
@@ -122,7 +121,8 @@ export class GameSession {
 
   private obey(token: string, m: PhoneAction): void {
     if (m.t === 'name') this.rename(token, m.name);
-    else if (m.t === 'stats') this.host.send(token, { t: 'stats', rows: this.stats.rows(this.names.get(token) ?? '') });
+    else if (m.t === 'stats') this.host.send(token, { t: 'stats', board: this.stats.board(this.names.get(token)) });
+    else if (m.t === 'hall') this.hall = this.hall ? null : { board: this.stats.board('', 5), left: 25 };
     // Ein anderes Spiel gibt es nur zwischen den Runden, sonst wäre die Runde der anderen weg.
     else if (m.t === 'game') { if (this.game.phase === 'lobby') this.choose(m.id); }
     else this.act(m.t);
@@ -140,22 +140,19 @@ export class GameSession {
     if (p) p.name = name;
   }
 
-  private tally(p: Player): Tally {
-    this.round ??= new Map();
-    let t = this.round.get(p.token);
-    if (!t) this.round.set(p.token, (t = { rounds: 0, wins: 0, points: 0 }));
-    return t;
-  }
-
-  /** Runde zu Ende gespielt. Allein ohne Gegner zählen nur die Punkte, denn ein Sieg wäre geschenkt. */
-  private count(winner: Player): void {
-    const contest = (this.round?.size ?? 0) > 1;
-    for (const [token, t] of this.round ?? []) {
+  /** Runde zu Ende gespielt. Abgebrochene Runden kommen hier nie an. */
+  private count(winner: Player | null): void {
+    const { marks, id, players, coop } = this.game;
+    const people = [...marks.keys()].filter((t) => t !== BOT);
+    for (const token of people) {
       const name = this.names.get(token);
-      if (name) this.stats.add(name, this.game.id, { rounds: Number(contest), wins: Number(contest && token === winner.token), points: t.points });
+      if (!name) continue;
+      this.stats.add(name, id, {
+        won: coop ? winner !== null : token === winner?.token, rivals: people.length - 1, contest: coop || marks.size > 1, coop, marks: marks.get(token)!,
+        style: players.find((p) => p.token === token)?.style ?? 0,
+      });
     }
     this.stats.save();
-    this.round = null;
   }
 
   status(): GameStatus {
@@ -178,8 +175,7 @@ export class GameSession {
       if (this.levelKey) this.game.setLevel(buildLevel(map, aspect, size), size);
       this.levelKey = key;
     }
-    if (this.game.phase === 'lobby') this.round = null;
-    else if (this.game.phase === 'countdown' && !this.round) this.game.players.forEach((p) => this.tally(p));
+    if (this.hall && ((this.hall.left -= seconds) <= 0 || this.game.phase !== 'lobby')) this.hall = null;
     this.game.update(seconds);
     this.game.events.splice(0).forEach((e) => this.react(e));
     this.particles = this.particles.filter((p) => (p.life -= seconds) > 0);
@@ -206,8 +202,7 @@ export class GameSession {
 
   private react(e: GameEvent): void {
     const color = e.player ? PLAYER_STYLES[e.player.style].color : '#ff9a5c';
-    if (e.player && (e.type === 'kill' || e.type === 'star')) this.tally(e.player).points++;
-    if (e.player && e.type === 'win') this.count(e.player);
+    if (e.type === 'win') this.count(e.player);
     if (e.type === 'star') this.burst(e.x, e.y, 36, ['#ffe14a', '#ffffff', color], 420);
     else if (e.type === 'stomp') this.burst(e.x, e.y, 14, ['#ffffff', color], 260);
     else if (e.type === 'burn') this.burst(e.x, e.y, 26, ['#ff5a1f', '#ffb300'], 340);
@@ -265,7 +260,7 @@ export class GameSession {
       for (const m of game.machines.list) drawMachine(ctx, m, game.size, t);
       drawBolts(ctx, game.machines.bolts, game.size);
     }
-    this.screens.lobby(ctx, game, this.panels, { url: joinUrl(this.host.code), ready: this.host.ready, error: this.host.error }, t);
+    this.screens.lobby(ctx, game, this.panels, { url: joinUrl(this.host.code), ready: this.host.ready, error: this.host.error }, t, this.hall !== null);
     if (game.id === 'climb') {
       if (game.star) drawStar(ctx, game.star.x, game.star.y, 26 * game.size, t);
       for (const p of game.players) drawPlayer(ctx, p, game.size, t);
@@ -281,7 +276,7 @@ export class GameSession {
       for (const p of game.players) if (p.name && !p.out) text(ctx, p.name, p.x, p.y - RADIUS * game.size * 2.4, 30, PLAYER_STYLES[p.style].color);
     }
     drawParticles(ctx, this.particles);
-    this.screens.over(ctx, game, this.panels, t);
+    this.screens.over(ctx, game, this.panels, t, this.hall?.board);
     ctx.restore();
   }
 
