@@ -66,14 +66,17 @@ function board(ctx: Ctx, x: number, y: number, w: number, h: number, color: stri
 class Sprite {
   private canvas = document.createElement('canvas');
   private key = '';
+  private k = 0;
 
   draw(ctx: Ctx, key: string, w: number, h: number, paint: (ctx: Ctx, k: number) => void, zoom = 1): void {
     const m = ctx.getTransform();
     // `zoom` ist eine kurze Vergrößerung beim Einblenden; dafür lohnt kein neues Bild.
     const k = Math.min(2, Math.max(0.25, Math.round((Math.hypot(m.a, m.b) / zoom) * 4) / 4 || 1));
-    const full = `${key}|${w}|${h}|${k}|${document.fonts.check(font(20))}`;
-    if (full !== this.key) {
+    const full = `${key}|${w}|${h}|${document.fonts.check(font(20))}`;
+    // Wird das Beamerbild gröber, damit es flüssig bleibt, passt das feinere Bild weiter; neu malen würde gerade dann stocken.
+    if (full !== this.key || k > this.k) {
       this.key = full;
+      this.k = k;
       this.canvas.width = Math.ceil(w * k);
       this.canvas.height = Math.ceil(h * k);
       const c = this.canvas.getContext('2d')!;
