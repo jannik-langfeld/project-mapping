@@ -13,6 +13,8 @@ type Game = Climb | Brawl | Tanks;
 const FONT = "'Oxanium', 'Bahnschrift', 'Segoe UI', system-ui, sans-serif";
 const CYAN = '#22e0ff';
 const SOFT = '#a9c4e6';
+const COUNT: Record<number, string> = { 1: STYLE.danger, 2: STYLE.gold, 3: CYAN };
+const WORDS: [string, string][] = [...Object.entries(COUNT), ['LOS!', STYLE.heal]];
 
 const font = (px: number): string => `700 ${px}px ${FONT}`;
 function say(ctx: Ctx, words: string, x: number, y: number, px: number, color = '#fff', align: CanvasTextAlign = 'center'): void {
@@ -170,7 +172,13 @@ export class Screens {
       this.scene = scene;
     }
     const age = t - this.since;
-    if (game.phase === 'lobby') return this.worth.clear();
+    if (game.phase === 'lobby') {
+      this.worth.clear();
+      // Die leuchtenden Wörter schon beim Aufwärmen vorzeichnen, eines je Bild; auf einmal würde der Start stocken.
+      const next = WORDS.find(([words]) => !this.words.has(words));
+      if (next) this.at(ctx, game, panels, 'message', () => this.pop(ctx, next[0], next[1], 1, 0));
+      return;
+    }
     this.at(ctx, game, panels, 'score', () => this.drawScore(ctx, game, t));
     if (game.id === 'tanks' && game.active && game.phase === 'play') this.at(ctx, game, panels, 'turn', () => this.drawTurn(ctx, game));
     if (scene === 'pause') {
@@ -279,7 +287,7 @@ export class Screens {
   private drawCountdown(ctx: Ctx, game: Game, t: number): void {
     const n = Math.max(1, Math.ceil(game.timer));
     const k = 1 - (game.timer - (n - 1));
-    const color = n === 1 ? STYLE.danger : n === 2 ? STYLE.gold : CYAN;
+    const color = COUNT[n] ?? CYAN;
     ctx.save();
     ctx.translate(0, -50);
     ctx.lineWidth = 9;
@@ -289,8 +297,6 @@ export class Screens {
     ctx.stroke(ring(0, 0, 170, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)));
     ctx.lineWidth = 4;
     for (let i = 0; i < 3; i++) ctx.stroke(ring(0, 0, 198, -t * 1.6 + (i * TAU) / 3, -t * 1.6 + (i * TAU) / 3 + 1));
-    // „Los“ schon jetzt vorzeichnen, damit der erste Moment der Runde nicht stockt.
-    this.pop(ctx, 'LOS!', STYLE.heal, 1, 0);
     this.pop(ctx, String(n), color, 0.8 + 0.45 * (1 - ease(k * 3)), 1);
     ctx.restore();
     ctx.translate(0, 196);

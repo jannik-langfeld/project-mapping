@@ -46,6 +46,7 @@ beforeAll(() => {
   });
   vi.stubGlobal('Path2D', class {
     lineTo(...a: number[]): void { numbers(a); }
+    rect(...a: number[]): void { numbers(a); }
     closePath(): void { /* nichts zu prüfen */ }
     ellipse(...a: number[]): void { numbers(a); radius(a[2], a[3]); }
   });
