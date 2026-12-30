@@ -1,5 +1,5 @@
 import type { Vec2 } from '../geometry';
-import { createSurface, newId, VIRTUAL_HEIGHT, type RoomMap, type Surface } from '../model';
+import { createSurface, LINE_HALF, newId, VIRTUAL_HEIGHT, type RoomMap, type Surface } from '../model';
 import { ELEMENT_TYPES, infoOf, type ElementGroup, type ElementType, type LevelElement } from './catalog';
 import { buildLevel, isClear, snap, yAt, type Level } from './level';
 
@@ -21,7 +21,8 @@ export function stepsFor(map: RoomMap, aspect: number, size: number): Surface[] 
   const steps: Surface[] = [];
   for (const p of buildLevel({ ...map, elements: [], autoSteps: true }, aspect, size).platforms) {
     if (!p.made) continue;
-    const points = [p.a, p.b].map((v) => ({ x: v.x / width, y: v.y / VIRTUAL_HEIGHT }));
+    // Die Oberkante der Linie soll genau dort liegen, wo die Stufe war.
+    const points = [p.a, p.b].map((v) => ({ x: v.x / width, y: (v.y + LINE_HALF) / VIRTUAL_HEIGHT }));
     steps.push({ ...createSurface('line', points, [...map.surfaces, ...steps], 'Hilfslinie'), role: 'step' });
   }
   return steps;
@@ -58,6 +59,8 @@ export function suggestLevel(map: RoomMap, aspect: number, size: number, density
   }
   const { lost } = buildLevel(next, aspect, size);
   next.elements = next.elements.filter((e) => !lost.elements.has(e.id));
+  // Der Haken gehört dem Nutzer: Verschiebt er danach etwas, kommen fehlende Stufen weiter von selbst dazu.
+  next.autoSteps = map.autoSteps;
   return next;
 }
 

@@ -189,7 +189,7 @@ export function startEditor(): void {
     el('div', { className: 'controls' },
       el('h2', { textContent: '2. Level erstellen' }),
       el('div', { className: 'row wide' }, el('button', { className: 'primary make', textContent: 'Level erstellen', title: 'Verteilt passende Elemente und Stufen auf deine Flächen. Noch einmal klicken würfelt neu.', onclick: makeLevel }), densitySelect),
-      el('label', { className: 'check', title: 'Fügt fehlende Stufen im Spiel von selbst hinzu' }, autoSteps, ' Stufen automatisch ergänzen'),
+      el('label', { className: 'check', title: 'Fügt fehlende Stufen von selbst hinzu, auch wenn du später Flächen verschiebst' }, autoSteps, ' Stufen automatisch ergänzen'),
       lostText, addSteps,
       button('Alles leeren', 'Entfernt alle Elemente, Hilfslinien und Stufen. Deine Flächen, Linien und Anzeigen bleiben.', () => {
         store.map.autoSteps = false;
@@ -408,11 +408,9 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     changed();
   }
 
-  /** Macht aus den selbst ergänzten Stufen echte Hilfslinien, damit man sie anfassen kann. */
+  /** Macht aus den selbst ergänzten Stufen echte Hilfslinien, damit man sie anfassen kann. Der Haken bleibt, Fehlendes kommt also weiter dazu. */
   function fixSteps(): void {
-    if (!store.map.autoSteps) return;
-    surfaces().push(...stepsFor(store.map, aspect, figure));
-    store.map.autoSteps = false;
+    if (store.map.autoSteps) surfaces().push(...stepsFor(store.map, aspect, figure));
   }
 
   function refreshGrouping(): void {
@@ -1275,10 +1273,11 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
       const idle = (): boolean => false;
       const preview = new Machines<never>({ level: value, size: figure, players: () => [], random: () => 0.4, harm: idle, heal: idle, arm: idle, shield: idle, blast: idle, spark: idle });
       level = { key, value, size: figure, preview };
-      const { platforms, elements: far } = value.lost;
+      const { platforms, elements: far, sealed } = value.lost;
       const count = platforms.length + (gameId === 'tanks' ? 0 : far.size);
       lostText.hidden = !count;
       lostText.textContent = count === 1 ? 'Eine Stelle ist für Figuren nicht erreichbar, sie pulsiert rot.' : `${count} Stellen sind für Figuren nicht erreichbar, sie pulsieren rot.`;
+      if (sealed) lostText.textContent += ' Dorthin führt keine Lücke, durch die eine Figur passt. Mach die Figuren kleiner, die Lücke breiter oder setz zwei Portale.';
       addSteps.hidden = !count || store.map.autoSteps;
     }
     return level.value;

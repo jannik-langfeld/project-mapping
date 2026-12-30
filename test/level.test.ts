@@ -368,6 +368,39 @@ describe('Level-Knopf', () => {
     }
   });
 
+  it('lässt den Haken für ergänzte Stufen, wie er ist', () => {
+    for (const autoSteps of [true, false]) expect(suggestLevel(room(rooms.regale, { autoSteps }), A, 1, 'calm', dice(3)).autoSteps).toBe(autoSteps);
+  });
+
+  it('ergänzt in jedem Zufallsraum genug Stufen, solange eine Figur durch die Lücken passt', () => {
+    let sealed = 0;
+    let missing = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const r = dice(seed * 7919);
+      r();
+      const map = room(Array.from({ length: 3 + Math.floor(r() * 7) }, () => {
+        const [w, h] = [0.05 + r() * 0.25, 0.02 + r() * 0.3];
+        return box(r() * (1 - w), 0.1 + r() * (0.9 - h), w, h, r() < 0.65 ? 'solid' : 'platform');
+      }));
+      for (const size of [0.5, 1, 1.5]) {
+        const { lost } = buildLevel(map, A, size);
+        missing += lost.platforms.length - lost.sealed;
+        sealed += lost.sealed;
+      }
+    }
+    // Spalten, in die eine Figur nur auf den Pixel genau passt, dürfen offen bleiben.
+    expect(missing).toBeLessThanOrEqual(1);
+    expect(sealed).toBeLessThan(20);
+  });
+
+  it('erreicht einen abgetrennten Raum durch Portale', () => {
+    const wall = line('solid', 0.6, -0.02, 0.6, 1.02);
+    const shelf = box(0.7, 0.8, 0.1, 0.03);
+    const gates = [box(0.1, 0.85, 0.05, 0.1, 'portal'), box(0.9, 0.85, 0.05, 0.1, 'portal')];
+    expect(buildLevel(room([wall, shelf]), A, 1).lost.sealed).toBeGreaterThan(0);
+    expect(buildLevel(room([wall, shelf, ...gates]), A, 1).lost.platforms).toEqual([]);
+  });
+
   it('rechnet schnell genug, um beim Ziehen mitzukommen', () => {
     const start = performance.now();
     for (let i = 0; i < 10; i++) buildLevel(room(rooms.regale), A, 1);
