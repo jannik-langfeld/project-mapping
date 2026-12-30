@@ -20,6 +20,8 @@ function strict(): { ctx: CanvasRenderingContext2D; depth: () => number } {
   let depth = 0;
   const gradient = { addColorStop: (k: number, c: string) => { if (!(k >= 0 && k <= 1)) throw new Error('Stelle'); color(c); } };
   const own: Record<string, unknown> = {
+    getTransform: () => ({ a: 1, b: 0 }),
+    measureText: (words: string) => ({ width: words.length * 10 }),
     save: () => { depth++; },
     restore: () => { depth--; },
     createLinearGradient: (...a: number[]) => { numbers(a); return gradient; },
@@ -27,8 +29,6 @@ function strict(): { ctx: CanvasRenderingContext2D; depth: () => number } {
     arc: (...a: number[]) => { numbers(a); radius(a[2]); },
     ellipse: (...a: number[]) => { numbers(a); radius(a[2], a[3]); },
     globalAlpha: 1,
-    getTransform: () => ({ a: 1, b: 0 }),
-    measureText: (words: string) => ({ width: words.length * 10 }),
   };
   const ctx = new Proxy(own, {
     get: (o, key: string) => o[key] ?? ((...a: unknown[]) => numbers(a)),
