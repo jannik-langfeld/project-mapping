@@ -48,7 +48,7 @@ export async function servers() {
 }
 
 /** Bedienfenster und Beamerfenster im Spielemodus, dazu `phone()` für beliebig viele Handys. */
-export async function room({ browser, url }, game) {
+export async function room({ browser, url }, game, rules = {}) {
   const errors = [];
   const watch = (page, name) => {
     page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
@@ -59,7 +59,7 @@ export async function room({ browser, url }, game) {
   await context.addInitScript(probe);
   const editor = await context.newPage();
   watch(editor, 'Bedienfenster');
-  await editor.addInitScript((saved) => { localStorage['project-mapping'] ??= saved; }, JSON.stringify({ current: 0, maps: [ROOM] }));
+  await editor.addInitScript((saved) => { localStorage['project-mapping'] ??= saved; }, JSON.stringify({ current: 0, maps: [{ ...ROOM, rules }] }));
   await editor.goto(url);
   await editor.click('.modes button:has-text("Spiel")');
   const [beamer] = await Promise.all([context.waitForEvent('page'), editor.click('header button.primary')]);
@@ -69,7 +69,7 @@ export async function room({ browser, url }, game) {
   const code = await beamer.evaluate(() => sessionStorage['project-mapping-code']);
   const contexts = [context];
 
-  const phone = async (viewport) => {
+  const phone = async (viewport, name = `Gast ${contexts.length}`) => {
     const own = await browser.newContext({ viewport, hasTouch: true, permissions: ['accelerometer', 'gyroscope'] });
     own.setDefaultTimeout(8000);
     contexts.push(own);
@@ -84,6 +84,8 @@ export async function room({ browser, url }, game) {
       };
     });
     await page.goto(`${url}#spiel=${code}`);
+    await page.fill('.join input', name);
+    await page.click('.join button');
     await until(() => page.evaluate(() => window.last), 'Handy verbunden');
     const cdp = await own.newCDPSession(page);
     const turned = viewport.height > viewport.width;

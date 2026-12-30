@@ -1,4 +1,4 @@
-import { GameSession } from './game/session';
+import { GameSession, type GameId } from './game/session';
 import { drawCross, drawGuide } from './guide';
 import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
 import { drawPanelFrames } from './game/hud';
@@ -66,7 +66,7 @@ export function startOutput(): void {
   addEventListener('message', (e: MessageEvent<ToOutput>) => {
     if (e.source !== editor || !sameOrigin(e.origin) || !e.data) return;
     if (e.data.type === 'frame') frame = e.data.frame;
-    else if (e.data.type === 'start') session?.start();
+    else if (e.data.type === 'act') session?.act(e.data.act);
     else if (e.data.type === 'key') session?.key(e.data.key, e.data.down, false);
   });
   addEventListener('resize', resize);
@@ -81,6 +81,12 @@ export function startOutput(): void {
   resize();
   void keepAwake();
 
+  /** Spielwahl vom Handy: gilt hier sofort, das Bedienfenster zieht nach. */
+  const choose = (id: GameId): void => {
+    if (frame?.game) frame.game.id = id;
+    editor?.postMessage({ type: 'choose', game: id } satisfies ToEditor, targetOrigin);
+  };
+
   // `now` ist der Takt des Bildschirms. Eine eigene Zeitmessung schwankt mit der Last, und die Figuren zittern.
   const loop = (now: number): void => {
     requestAnimationFrame(loop);
@@ -94,13 +100,15 @@ export function startOutput(): void {
     // Aus dem Fenster statt aus der Zeichenfläche: Gerundete Pixel würden beim Umschalten das Level neu berechnen.
     const aspect = innerWidth / innerHeight;
     const game = frame?.game ?? null;
-    if (playing !== (game !== null)) {
-      playing = game !== null;
+    // Der Handy-Scan braucht scharfe Streifen in voller Auflösung.
+    const live = game !== null && !frame?.scan;
+    if (playing !== live) {
+      playing = live;
       pace = new Pace();
       resize();
     } else if (playing && pace.tick(seconds * 1000)) resize();
     if (game && session) session.play(game.id);
-    if (game && frame && !session) session = new GameSession(frame.map, aspect, game.size, game.id);
+    if (game && frame && !session) session = new GameSession(frame.map, aspect, game.size, game.id, choose);
     if (!game && session) {
       session.close();
       session = null;

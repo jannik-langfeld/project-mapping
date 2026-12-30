@@ -2,6 +2,7 @@ import type { PanelId } from './game/hud';
 import type { GameId, GameStatus } from './game/session';
 import type { Vec2 } from './geometry';
 import type { RoomMap } from './model';
+import type { RoundAction } from './net/protocol';
 import type { ScanStatus } from './scan/session';
 
 /** Was das Beamerfenster zeigen soll. */
@@ -20,9 +21,11 @@ export interface Frame {
   scan: boolean;
 }
 
-export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'start' } | { type: 'key'; key: string; down: boolean };
+export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'act'; act: RoundAction } | { type: 'key'; key: string; down: boolean };
 export type ToEditor =
   | { type: 'hello'; width: number; height: number; fullscreen: boolean; /** Gezeigte Bilder je Sekunde. */ rate: number; game: GameStatus | null; scan: ScanStatus | null }
+  /** Am Handy wurde ein anderes Spiel gewählt. */
+  | { type: 'choose'; game: GameId }
   /** Neue Fläche vom Handy-Scan. */
   | { type: 'scanned'; points: Vec2[] };
 

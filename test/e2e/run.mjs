@@ -11,7 +11,7 @@ const scenarios = {
     const r = await room(env, 'Möbelkrieg');
     for (const [name, view] of [['gedreht', PORTRAIT], ['quer', LANDSCAPE]]) {
       const p = await r.phone(view);
-      const choose = async (n) => { await p.page.click('.change'); await p.page.click(`.menu button:nth-child(${n})`); };
+      const choose = async (n) => { await p.page.click('.open-menu'); await p.page.click('.sheet button:has-text("Steuerung")'); await p.page.click(`.cards button:nth-child(${n})`); };
 
       await p.page.waitForSelector('.pad.shoot');
       const one = await p.middle('.pad.move');
@@ -59,7 +59,7 @@ const scenarios = {
       assert.equal((await p.last()).x, 0);
 
       await p.page.reload();
-      await until(async () => (await p.page.textContent('.change'))?.includes('3'), 'Auswahl gemerkt');
+      await until(() => p.page.evaluate(() => document.body.classList.contains('c3')), 'Auswahl gemerkt');
     }
     await r.close();
   },
@@ -72,6 +72,8 @@ const scenarios = {
     await until(async () => (await r.players()).length === 4, 'vier Mitspieler');
     const fifth = await env.browser.newPage();
     await fifth.goto(phones[0].page.url());
+    await fifth.fill('.join input', 'Fünf');
+    await fifth.click('.join button');
     await until(async () => (await fifth.textContent('body'))?.includes('belegt'), 'fünftes Handy abgewiesen');
     await fifth.close();
     await phones[1].page.click('button:has-text("Runde starten")');
@@ -80,9 +82,87 @@ const scenarios = {
     await phones[3].page.context().close();
     await until(async () => (await r.players()).length === 3, 'Handy ausgetragen');
     await phones[0].page.reload();
-    await until(async () => (await phones[0].bar()).includes('Gelb'), 'gleiche Farbe nach Neuladen');
+    await until(async () => (await phones[0].bar()).includes('Gast 1'), 'gleicher Name nach Neuladen');
     await r.beamer.reload();
     await until(async () => (await r.players()).length === 3, 'Handys nach Neuladen des Beamers zurück', 20000);
+    await r.close();
+  },
+
+  /** Name, Vollbild, Menü am Handy, zweiter Tab und Statistik über das Neuladen hinweg. */
+  async menue(env) {
+    const r = await room(env, 'Regalklettern');
+    const one = await r.phone(PORTRAIT, 'Patrick');
+    const two = await r.phone(LANDSCAPE, 'patrick');
+    await until(async () => (await one.bar()).includes('Patrick'), 'Name am Handy');
+    await until(async () => (await two.bar()).includes('patrick 2'), 'gleicher Name bekommt eine Nummer');
+    assert.ok(await one.page.evaluate(() => document.fullscreenElement !== null), 'Vollbild nach dem Beitreten');
+    await one.page.evaluate(() => document.exitFullscreen());
+    await one.page.touchscreen.tap(...await one.middle('.pad.jump'));
+    await until(() => one.page.evaluate(() => document.fullscreenElement !== null), 'Vollbild nach dem nächsten Tipp');
+
+    const menu = async (p, ...names) => {
+      if (await p.page.locator('.sheet').isHidden()) await p.page.click('.open-menu');
+      for (const n of names) await p.page.click(`.sheet button:has-text("${n}")`);
+    };
+    await one.shot('menue-klettern');
+    await menu(two, 'Spiel wechseln', 'Möbelkrieg');
+    await one.page.waitForSelector('.phone.shooter');
+    assert.equal(await r.editor.textContent('.games button.on'), 'Möbelkrieg', 'Bedienfenster zieht nach');
+    await r.beamer.waitForTimeout(1500);
+    assert.ok(await one.page.evaluate(() => document.body.classList.contains('shooter')), 'Spielwahl bleibt');
+    await r.shot('menue-namen');
+
+    await menu(two, 'Runde starten');
+    await until(async () => (await one.bar()).includes('♥'), 'Runde läuft');
+    await menu(one, 'Pause');
+    await until(async () => (await two.bar()).includes('Pause'), 'Pause bei allen');
+    await one.shot('menue-pause');
+    await r.shot('menue-pause-wand');
+    await two.page.click('.bar button:has-text("Weiter")');
+    await until(async () => !(await one.bar()).includes('Pause') && one.page.locator('.sheet').isHidden(), 'weiter');
+    await menu(one, 'Runde beenden', 'Wirklich beenden');
+    await until(async () => (await two.bar()).includes('Aufwärmen'), 'Runde beendet');
+    await menu(one, 'Statistik');
+    await until(async () => (await one.page.textContent('.sheet')).includes('Noch keine Runde'), 'abgebrochene Runde zählt nicht');
+    await one.page.click('.sheet .close');
+
+    // Eine gespielte Vergangenheit unterschieben: Sie muss nach dem Neuladen zum Namen gehören.
+    await r.beamer.evaluate(() => {
+      const g = (rounds, wins, points) => ({ rounds, wins, points });
+      localStorage['project-mapping-stats'] = JSON.stringify([
+        { name: 'PATRICK', seen: 1, games: { climb: g(4, 3, 17), brawl: g(6, 2, 11), tanks: g(1, 0, 0) } },
+        { name: 'Lena', seen: 1, games: { climb: g(5, 1, 12), brawl: g(3, 3, 8), tanks: g(2, 2, 3) } },
+      ]);
+    });
+    await r.beamer.reload();
+    await until(async () => (await r.players()).length === 2, 'Handys wieder da', 20000);
+    await menu(one, 'Statistik');
+    await until(async () => (await one.page.locator('.sheet .me').count()) === 1, 'eigene Statistik');
+    assert.equal(await one.page.textContent('.sheet .me'), 'PATRICK5111711');
+    await one.shot('menue-statistik');
+    await one.page.click('.sheet .close');
+
+    const again = await one.page.context().newPage();
+    await again.goto(one.page.url());
+    await again.waitForSelector('.join h1:has-text("Hallo Patrick")');
+    await again.screenshot({ path: `${SHOTS}/menue-beitreten.png` });
+    await until(async () => (await one.bar()).includes('anderen Tab'), 'alter Tab gibt ab');
+    await again.waitForTimeout(3000);
+    assert.equal((await r.players()).length, 2, 'kein dritter Platz');
+    assert.ok((await again.textContent('.bar')).includes('Patrick'), 'neuer Tab bleibt verbunden');
+    await r.close();
+  },
+
+  /** Eine Runde bis zum Sieg des Computers: Sie steht danach unter dem Namen in der Statistik. */
+  async statistik(env) {
+    const r = await room(env, 'Möbelkrieg', { lives: 1, damage: 3, health: 20, bot: 3 });
+    const p = await r.phone(LANDSCAPE, 'Patrick');
+    await p.page.click('.bar button:has-text("Runde starten")');
+    await until(async () => (await p.bar()).includes('gewinnt'), 'Computer gewinnt', 60000);
+    await p.page.click('.open-menu');
+    await p.page.click('.sheet button:has-text("Statistik")');
+    await until(async () => (await p.page.locator('.sheet .me').count()) === 1, 'eigene Statistik');
+    assert.equal(await p.page.textContent('.sheet .me'), 'Patrick0100', 'eine Runde, kein Sieg');
     await r.close();
   },
 
