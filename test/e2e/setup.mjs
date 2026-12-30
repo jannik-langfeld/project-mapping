@@ -115,7 +115,7 @@ export async function room({ browser, url }, game, rules = {}) {
     editor, beamer, phone, errors,
     startRound: () => editor.click('button.primary:has-text("Runde starten")'),
     players: () => editor.locator('.players li').allTextContents(),
-    shot: (name) => beamer.screenshot({ path: `${SHOTS}/${name}.png` }),
+    shot: (name) => beamer.screenshot({ path: `${SHOTS}/${name}.png`, style: '.output-hint { visibility: hidden; }' }),
     close: async () => { for (const c of contexts) await c.close(); assert.deepEqual(errors, []); },
   };
 }

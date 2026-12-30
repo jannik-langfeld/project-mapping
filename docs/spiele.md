@@ -4,6 +4,7 @@
 | --- | --- |
 | `game/session.ts` | Laufendes Spiel im Beamerfenster: verbindet Handys, Spiel, Tastatur, Partikel, Texte ans Handy, Zeichnen |
 | `game/arena.ts` | Grundklasse `Arena<P>`: Beitritt, Laufen, Springen, Plattformen, Portale, Lava, Rundenablauf |
+| `game/screens.ts` | Lobby, Punkte und Leben, Wer-ist-dran, Countdown, Pause, Sieger |
 | `game/stats.ts` | Statistik je Name, im `localStorage` des Laptops |
 | Level, Elemente, Anzeigen | siehe `docs/level.md` |
 | `game/climb.ts` | Regalklettern: fünf Sterne gewinnen |
@@ -16,6 +17,8 @@
 `lobby` (aufwärmen) → `countdown` → `play` → `won` → `lobby`. `update` rechnet in festen kleinen Schritten, damit Sprünge bei jeder Bildrate gleich sind. Spiele melden Ereignisse über `emit`, `GameSession.react` macht daraus Partikel und Vibration.
 
 `Arena.pause` hält alles an, auch die Uhren. `toLobby` beendet eine Runde ohne Sieger.
+
+Tafeln in `screens.ts` sind vorgezeichnete Bilder (`Sprite`), die nur bei neuem Inhalt entstehen. Leuchten und Schatten gehören deshalb dort hinein, je Bild bewegt sich nur wenig darüber. `draw.test.ts` prüft, dass während des Spiels nichts neu entsteht.
 
 ## Statistik
 

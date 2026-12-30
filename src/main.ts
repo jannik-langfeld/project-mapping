@@ -1,4 +1,5 @@
 import './style.css';
+import './net/phone.css';
 import { startEditor } from './editor';
 import { startPhone } from './net/phone';
 import { startOutput } from './output';

@@ -56,7 +56,7 @@ export type GameId = (typeof GAME_IDS)[number];
 export const GAME_NAMES: Record<GameId, string> = { climb: 'Regalklettern', brawl: 'Möbelkrieg', tanks: 'Panzerschlacht' };
 /** `points` sind Sterne beim Klettern, sonst Abschüsse. */
 export interface Tally { rounds: number; wins: number; points: number }
-export interface StatsRow { name: string; me: boolean; games: Record<GameId, Tally> }
+export interface StatsRow { rank: number; name: string; me: boolean; games: Record<GameId, Tally> }
 
 export const NAME_LENGTH = 14;
 /** Name ohne Steuerzeichen und doppelte Leerzeichen, höchstens NAME_LENGTH Zeichen; leer, wenn nichts übrig bleibt. */

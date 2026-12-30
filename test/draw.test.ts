@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Brawl, WEAPONS, type WeaponId } from '../src/game/brawl';
 import { ELEMENT_TYPES } from '../src/game/catalog';
-import { drawBattle, drawFighters, drawLevel, drawLives, drawParticles, drawPlayer, drawScores, drawStar, drawTanks, drawTurn } from '../src/game/draw';
+import { drawBattle, drawFighters, drawLevel, drawParticles, drawPlayer, drawStar, drawTanks } from '../src/game/draw';
 import { Climb } from '../src/game/climb';
 import { drawBolts, drawMachine, drawPower } from '../src/game/gear';
 import { buildLevel, snap } from '../src/game/level';
 import { POWERS } from '../src/game/machines';
+import { defaultPanels } from '../src/game/hud';
+import { Screens } from '../src/game/screens';
 import { Tanks } from '../src/game/tanks';
 import { createSurface, emptyMap, type RoomMap } from '../src/model';
 
@@ -18,6 +20,8 @@ function strict(): { ctx: CanvasRenderingContext2D; depth: () => number } {
   let depth = 0;
   const gradient = { addColorStop: (k: number, c: string) => { if (!(k >= 0 && k <= 1)) throw new Error('Stelle'); color(c); } };
   const own: Record<string, unknown> = {
+    getTransform: () => ({ a: 1, b: 0 }),
+    measureText: (words: string) => ({ width: words.length * 10 }),
     save: () => { depth++; },
     restore: () => { depth--; },
     createLinearGradient: (...a: number[]) => { numbers(a); return gradient; },
@@ -33,9 +37,16 @@ function strict(): { ctx: CanvasRenderingContext2D; depth: () => number } {
   return { ctx: ctx as unknown as CanvasRenderingContext2D, depth: () => depth };
 }
 
+let painted = 0;
 beforeAll(() => {
+  vi.stubGlobal('document', {
+    fonts: { check: () => true, load: async () => [] },
+    // Jede neue Breite heißt: Ein vorgezeichnetes Bild entsteht neu.
+    createElement: () => ({ height: 0, getContext: () => strict().ctx, set width(_: number) { painted++; } }),
+  });
   vi.stubGlobal('Path2D', class {
     lineTo(...a: number[]): void { numbers(a); }
+    rect(...a: number[]): void { numbers(a); }
     closePath(): void { /* nichts zu prüfen */ }
     ellipse(...a: number[]): void { numbers(a); radius(a[2], a[3]); }
   });
@@ -79,7 +90,6 @@ it('zeichnet alles, was im Spiel vorkommt, ohne abzubrechen', () => {
       drawBattle(ctx, g, t);
       drawFighters(ctx, g, t);
       for (const p of g.players) drawPower(ctx, p, size);
-      drawLives(ctx, g);
     }
     expect([...seen].sort()).toEqual(['Bombe', 'Schuss']);
 
@@ -88,7 +98,6 @@ it('zeichnet alles, was im Spiel vorkommt, ohne abzubrechen', () => {
     drawPlayer(ctx, p, size, 1);
     drawPlayer(ctx, { ...p, stunned: 1, ground: null }, size, 1);
     drawStar(ctx, 100, 100, 26, 1);
-    drawScores(ctx, c);
     drawParticles(ctx, [{ x: 1, y: 1, vx: 5, vy: 5, life: 1, color: '#ffffff', size: 5 }]);
     const w = new Tanks(level, size);
     w.join('a');
@@ -98,8 +107,42 @@ it('zeichnet alles, was im Spiel vorkommt, ohne abzubrechen', () => {
       for (const id of ['a', 'b']) w.input(id, { dir: null, controller: 1, x: 0, jump: false, jumps: i >> 6, aim: -0.5, trigger: i % 200 > 60 && i % 200 < 150, shots: 0 });
       w.update(1 / 60);
       drawTanks(ctx, w, i / 60);
-      drawTurn(ctx, w);
     }
+  }
+  expect(depth()).toBe(0);
+});
+
+it('zeichnet Lobby, Punkte, Countdown, Pause und Sieger, im Spiel aber nur bei Änderungen neu', () => {
+  const { ctx, depth } = strict();
+  const panels = defaultPanels();
+  const level = buildLevel(room, A, 1);
+  for (const Kind of [Brawl, Climb, Tanks]) {
+    const g = new Kind(level, 1);
+    const screens = new Screens();
+    let t = 0;
+    const show = (seconds: number, move = false): void => {
+      for (let i = 0; i < seconds * 60; i++) {
+        if (move) g.update(1 / 60);
+        screens.lobby(ctx, g, panels, { url: 'https://beispiel.de/#spiel=abcd', ready: t > 0.5, error: '' }, t);
+        screens.over(ctx, g, panels, (t += 1 / 60));
+      }
+    };
+    g.join('a')!.name = 'Maximiliane 2';
+    g.join('b');
+    show(1);
+    g.start();
+    show(4, true);
+    expect(g.phase).toBe('play');
+    painted = 0;
+    show(3);
+    expect(painted, 'nichts ändert sich, also entsteht nichts neu').toBe(0);
+    g.pause(true);
+    show(1);
+    g.pause(false);
+    (g as unknown as { win(p: unknown): void }).win(g.players[0]);
+    painted = 0;
+    show(2);
+    expect(painted).toBeLessThanOrEqual(1);
   }
   expect(depth()).toBe(0);
 });
