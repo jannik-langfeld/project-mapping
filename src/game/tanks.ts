@@ -154,7 +154,7 @@ export class Tanks extends Arena<Tank> {
     if (!p.out) this.spawn(p);
   }
 
-  private damage(p: Tank, lives: number): void {
+  private damage(p: Tank, lives: number, by: Tank | null = null): void {
     this.emit('hit', p);
     if (this.phase !== 'play') return;
     p.lives = Math.max(0, p.lives - lives);
@@ -162,6 +162,7 @@ export class Tanks extends Arena<Tank> {
     p.out = true;
     p.charge = null;
     this.emit('out', p);
+    if (by && by !== p) this.emit('kill', by);
   }
 
   private launch(p: Tank, power: number): void {
@@ -282,7 +283,7 @@ export class Tanks extends Arena<Tank> {
       p.vy -= 330;
       p.loose = 0.4;
       p.ground = null;
-      this.damage(p, p === direct && s.id !== 'triple' ? 2 : 1);
+      this.damage(p, p === direct && s.id !== 'triple' ? 2 : 1, s.owner);
     }
   }
 

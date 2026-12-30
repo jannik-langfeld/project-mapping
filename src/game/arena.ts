@@ -9,6 +9,7 @@ export const PLAYER_STYLES = [
   { name: 'Pink', color: '#ff5fb0' },
   { name: 'Grün', color: '#7dff5a' },
 ];
+export const nameOf = (p: Player): string => p.name || PLAYER_STYLES[p.style].name;
 /** Kennung des Computergegners. */
 export const BOT = 'bot';
 export const MAX_PLAYERS = PLAYER_STYLES.length;
@@ -20,6 +21,8 @@ const RUN_SPEED = 430;
 
 export interface Player {
   token: string;
+  /** Selbst gewählter Name, leer an der Tastatur und beim Computer. */
+  name: string;
   style: number;
   x: number;
   y: number;
@@ -67,7 +70,7 @@ export interface Controls {
 }
 export const IDLE: Controls = { x: 0, jump: false, jumps: -1, aim: 0, dir: null, controller: 1, trigger: false, shots: -1 };
 
-export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn';
+export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn' | 'kill';
 export interface GameEvent<P extends Player = Player> { type: Effect; x: number; y: number; player: P | null }
 
 /** Gemeinsame Grundlage der Spiele: Mitspieler, Laufen, Springen, Plattformen, Portale und Rundenablauf. */
@@ -75,6 +78,8 @@ export abstract class Arena<P extends Player = Player> {
   players: P[] = [];
   phase: Phase = 'lobby';
   timer = 0;
+  /** Angehalten: Nichts bewegt sich, auch die Uhren stehen. */
+  paused = false;
   winner: P | null = null;
   events: GameEvent<P>[] = [];
 
@@ -132,7 +137,7 @@ export abstract class Arena<P extends Player = Player> {
     const style = PLAYER_STYLES.findIndex((_, i) => !this.players.some((p) => p.style === i));
     if (style < 0) return null;
     const player = this.create({
-      token, style, x: 0, y: 0, vx: 0, vy: 0, dir: 1, ground: null, air: 1, wanted: 1, stunned: 0, portalWait: 0, safe: 0,
+      token, name: '', style, x: 0, y: 0, vx: 0, vy: 0, dir: 1, ground: null, air: 1, wanted: 1, stunned: 0, portalWait: 0, safe: 0,
       loose: 0, out: false, score: 0, input: IDLE, rtt: 0, power: null, airJump: false, wall: null, lastWall: 0,
     });
     this.players.push(player);
@@ -150,8 +155,14 @@ export abstract class Arena<P extends Player = Player> {
     if (!p) return;
     const last = p.input;
     p.input = next;
+    // Wer in der Pause drückt, soll danach nicht losspringen oder schießen.
+    if (this.paused) return;
     if (last.jumps >= 0 && next.jumps > last.jumps) this.pressed(p);
     if (last.shots >= 0 && next.shots > last.shots) this.fire(p);
+  }
+
+  pause(on: boolean): void {
+    this.paused = on && (this.phase === 'countdown' || this.phase === 'play');
   }
 
   start(): void {
@@ -167,6 +178,7 @@ export abstract class Arena<P extends Player = Player> {
 
   toLobby(): void {
     this.phase = 'lobby';
+    this.paused = false;
     this.players = this.players.filter((p) => p.token !== BOT);
     this.machines = null;
     this.reset();
@@ -208,6 +220,7 @@ export abstract class Arena<P extends Player = Player> {
 
   /** Rechnet in festen kleinen Schritten, damit Sprünge bei jeder Bildrate gleich hoch sind. */
   update(seconds: number): void {
+    if (this.paused) return;
     const steps = Math.max(1, Math.ceil(Math.min(seconds, 0.1) * 120));
     for (let i = 0; i < steps; i++) this.step(Math.min(seconds, 0.1) / steps);
   }

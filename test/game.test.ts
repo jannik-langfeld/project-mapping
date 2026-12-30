@@ -3,6 +3,7 @@ import { BOT, IDLE, MAX_PLAYERS, RADIUS, type Arena, type Player } from '../src/
 import { aimDirection, Brawl, lookDirection, type WeaponId } from '../src/game/brawl';
 import { Climb } from '../src/game/climb';
 import { buildLevel, crossing, JUMP_HEIGHT, JUMP_REACH, topEdges, type Level } from '../src/game/level';
+import { Stats } from '../src/game/stats';
 import { Tanks, type Tank } from '../src/game/tanks';
 import { createSurface, emptyMap, type Role, type RoomMap, type Surface } from '../src/model';
 import { leanOf, Lift } from '../src/net/pads';
@@ -399,7 +400,67 @@ describe('Neue Controller', () => {
   });
 });
 
+describe('Pause, Abschüsse und Statistik', () => {
+  it('steht in der Pause still und holt Knopfdrücke danach nicht nach', () => {
+    const g = new Climb(buildLevel(room([]), 16 / 9, 1), 1);
+    const p = g.join('a')!;
+    g.pause(true);
+    expect(g.paused).toBe(false);
+    g.start();
+    run(g, 3.5);
+    press(g, 0, false, 0);
+    g.pause(true);
+    const { x, y } = p;
+    press(g, 1, true, 5);
+    run(g, 1);
+    expect([p.x, p.y, g.phase]).toEqual([x, y, 'play']);
+    press(g, 0, false, 5);
+    g.pause(false);
+    run(g, 0.1);
+    expect(p.y).toBeCloseTo(y);
+    g.pause(true);
+    g.toLobby();
+    expect(g.paused).toBe(false);
+  });
+
+  it('schreibt den Abschuss dem letzten Gegner zu, nie einem selbst', () => {
+    const g = new Brawl(buildLevel(room([]), 16 / 9, 1), 1);
+    const [a, b] = [g.join('a')!, g.join('b')!];
+    g.start();
+    run(g, 3.1);
+    g.events = [];
+    b.shield = 0;
+    g.hurt(b, 1, 0, 0, a);
+    g.hurt(b, 999, 0, 0, b);
+    a.shield = 0;
+    g.hurt(a, 999, 0, 0, a);
+    expect(g.events.filter((e) => e.type === 'kill').map((e) => e.player)).toEqual([a]);
+  });
+
+  it('zählt je Name weiter und übersteht kaputte Daten', () => {
+    const box = new Map<string, string>();
+    const storage = { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) };
+    const first = new Stats(storage);
+    first.add('Patrick', 'brawl', { rounds: 1, wins: 1, points: 3 });
+    first.save();
+    const second = new Stats(storage);
+    second.add('patrick', 'brawl', { rounds: 1, wins: 0, points: 2 });
+    expect(second.rows('PATRICK')).toMatchObject([{ name: 'patrick', me: true, games: { brawl: { rounds: 2, wins: 1, points: 5 } } }]);
+    for (const bad of ['{', '{}', '[null,5,{"name":"X","games":{"climb":{"wins":"viele"}}}]']) {
+      storage.setItem('project-mapping-stats', bad);
+      expect(new Stats(storage).rows('').every((r) => r.games.climb.wins === 0)).toBe(true);
+    }
+  });
+});
+
 describe('Nachrichten vom Handy', () => {
+  it('säubert Namen und nimmt nur bekannte Spiele', () => {
+    expect(readPhone(JSON.stringify({ t: 'name', name: '  Anna\n\u202e  Lena-Sophie Meier' }))).toEqual({ t: 'name', name: 'Anna Lena-Soph' });
+    for (const m of [{ t: 'name', name: ' \n ' }, { t: 'name', name: 7 }, { t: 'game', id: 'toString' }]) expect(readPhone(JSON.stringify(m))).toBeNull();
+    expect(readPhone('{"t":"game","id":"tanks","x":1}')).toEqual({ t: 'game', id: 'tanks' });
+  });
+
+
   it('begrenzt Werte und verwirft Unsinn', () => {
     expect(readPhone('{"t":"in","n":3,"x":99,"j":1,"c":2,"a":-9,"s":1,"r":8}')).toEqual({ t: 'in', n: 3, x: 1, j: 1, c: 2, a: -1, s: 1, f: 0, d: 0, k: 1, r: 8 });
     for (const bad of ['', 'null', '[]', '{"t":"böse"}', '{']) expect(readPhone(bad)).toBeNull();

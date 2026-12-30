@@ -39,7 +39,6 @@ export class ScanSession {
         this.outline = null;
       },
       input: () => undefined,
-      start: () => undefined,
       scan: (token, m) => {
         if (token !== this.phone) return;
         if (m.t === 'pattern') {
