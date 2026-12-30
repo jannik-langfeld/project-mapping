@@ -1,6 +1,7 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { el } from '../dom';
 import { createJoin, createMenu } from './menu';
+import { icon } from './art';
 import { createDeck, isTurned } from './pads';
 import { brokerOptions, cleanName, INPUT_CHANNEL, PEER_PREFIX, type ControllerId, type FromPhone, type PhoneAction, type ToPhone } from './protocol';
 
@@ -25,12 +26,15 @@ export function startPhone(code: string): void {
   const name = el('strong', { textContent: 'Verbinde …' });
   const info = el('span', { textContent: '' });
   const delay = el('span', { className: 'delay' });
-  const start = el('button', { textContent: 'Runde starten', hidden: true });
+  const start = el('button', { className: 'start', textContent: 'Runde starten', hidden: true });
   const thumb = el('div', { className: 'thumb' });
   const move = el('div', { className: 'pad move' }, el('span', { textContent: '◀' }), thumb, el('span', { textContent: '▶' }));
-  const jump = el('div', { className: 'pad jump' }, 'Springen');
+  const jumpText = el('span', { textContent: 'Springen' });
+  const jump = el('div', { className: 'pad jump' }, icon('jump'), jumpText);
   const open = el('button', { className: 'open-menu', textContent: 'Menü' });
-  const shoot = el('div', { className: 'pad shoot' }, 'Schießen');
+  const shootText = el('span', { textContent: 'Schießen' });
+  const shoot = el('div', { className: 'pad shoot' }, icon('aim'), shootText);
+  const flash = el('div', { className: 'flash' });
   document.body.append(el('div', { className: 'bar' }, el('div', { className: 'who' }, name, info), delay, start, open), move, el('div', { className: 'right-side' }, shoot, jump));
 
   let conn: DataConnection | null = null;
@@ -78,8 +82,8 @@ export function startPhone(code: string): void {
       paused = m.paused;
       start.textContent = paused ? 'Weiter' : 'Runde starten';
       menu.update(m);
-      shoot.textContent = m.labels[0];
-      jump.textContent = m.labels[1];
+      shootText.textContent = m.labels[0];
+      jumpText.textContent = m.labels[1];
       document.body.classList.toggle('wait', m.wait);
       deck.update(m);
       if (shooter !== (m.pad === 'shoot')) {
@@ -91,7 +95,7 @@ export function startPhone(code: string): void {
     } else if (m.t === 'buzz') {
       navigator.vibrate?.(m.ms);
       // Das iPhone kann im Browser nicht vibrieren, dort blitzt der Rand auf.
-      document.body.animate({ boxShadow: ['inset 0 0 60px 12px var(--player)', 'inset 0 0 0 0 transparent'] }, 120 + m.ms);
+      flash.animate({ opacity: [1, 0] }, 120 + m.ms);
     } else if (m.t === 'stats') {
       menu.stats(m.rows);
     } else if (m.t === 'replaced') {
@@ -187,7 +191,7 @@ export function startPhone(code: string): void {
     if (peer) act({ t: 'name', name: person });
     else connect();
   });
-  document.body.append(deck.node, menu.node, join.node);
+  document.body.append(flash, deck.node, menu.node, join.node);
 
   const useController = (id: ControllerId): void => {
     deck.release();

@@ -66,7 +66,7 @@ export class Stats {
     const rounds = (p: Profile): number => GAME_IDS.reduce((n, id) => n + p.games[id].rounds, 0);
     const sorted = [...this.people.entries()].sort(([, a], [, b]) => wins(b) - wins(a) || rounds(a) - rounds(b));
     return sorted
-      .map(([key, p]) => ({ name: p.name, me: key === mine, games: p.games }))
+      .map(([key, p], i) => ({ rank: i + 1, name: p.name, me: key === mine, games: p.games }))
       .filter((row, i) => i < most || row.me);
   }
 }

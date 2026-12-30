@@ -1,18 +1,18 @@
 import { BOT, nameOf, PLAYER_STYLES, RADIUS, type GameEvent, type Player } from './arena';
 import { Brawl, WEAPONS, type Fighter } from './brawl';
 import { Climb } from './climb';
-import { drawBattle, drawFighters, drawLevel, drawLives, drawParticles, drawPlayer, drawScores, drawStar, drawTanks, drawTurn, type Particle } from './draw';
+import { drawBattle, drawFighters, drawLevel, drawParticles, drawPlayer, drawStar, drawTanks, type Particle } from './draw';
 import { drawBolts, drawMachine, drawPower } from './gear';
-import { defaultPanels, onPanel, type PanelId } from './hud';
+import { defaultPanels } from './hud';
 import { buildLevel, levelKey, type Level } from './level';
 import { POWERS } from './machines';
+import { Screens } from './screens';
 import { personKey, Stats } from './stats';
 import { text } from './text';
 import { SHELLS, Tanks, type Tank } from './tanks';
 import { VIRTUAL_HEIGHT, type RoomMap } from '../model';
 import { Host } from '../net/host';
 import { joinUrl, NAME_LENGTH, type GameId, type Phase, type PhoneAction, type RoundAction, type Tally, type ToPhone } from '../net/protocol';
-import { drawQr } from '../net/qr';
 
 export type { GameId };
 type Game = Climb | Brawl | Tanks;
@@ -38,6 +38,7 @@ export class GameSession {
   private particles: Particle[] = [];
   private levelKey = '';
   private panels = defaultPanels();
+  private screens = new Screens();
   private told = new Map<string, string>();
   private keys = new Set<string>();
   /** Namen je Handy, auch über einen Verbindungsabbruch hinweg. */
@@ -255,7 +256,7 @@ export class GameSession {
 
   private draw(ctx: CanvasRenderingContext2D, t: number): void {
     const { game } = this;
-    const { width, height } = game.level;
+    const { width } = game.level;
     ctx.save();
     ctx.scale(ctx.canvas.width / width, ctx.canvas.height / VIRTUAL_HEIGHT);
     // Unerreichbares nur vor der Runde zeigen, solange man noch etwas ändern kann.
@@ -264,8 +265,7 @@ export class GameSession {
       for (const m of game.machines.list) drawMachine(ctx, m, game.size, t);
       drawBolts(ctx, game.machines.bolts, game.size);
     }
-    const panel = (id: PanelId, draw: () => void): void => onPanel(ctx, this.panels[id], width, height, draw);
-    if (game.phase === 'lobby') panel('qr', () => this.drawLobby(ctx));
+    this.screens.lobby(ctx, game, this.panels, { url: joinUrl(this.host.code), ready: this.host.ready, error: this.host.error }, t);
     if (game.id === 'climb') {
       if (game.star) drawStar(ctx, game.star.x, game.star.y, 26 * game.size, t);
       for (const p of game.players) drawPlayer(ctx, p, game.size, t);
@@ -281,38 +281,8 @@ export class GameSession {
       for (const p of game.players) if (p.name && !p.out) text(ctx, p.name, p.x, p.y - RADIUS * game.size * 2.4, 30, PLAYER_STYLES[p.style].color);
     }
     drawParticles(ctx, this.particles);
-    if (game.phase !== 'lobby') {
-      panel('score', () => {
-        if (game.id === 'climb') drawScores(ctx, game);
-        else drawLives(ctx, game);
-      });
-      if (game.id === 'tanks') panel('turn', () => drawTurn(ctx, game));
-    }
-    panel('message', () => {
-      if (game.paused) {
-        text(ctx, 'Pause', 0, -30, 170);
-        text(ctx, 'Weiter am Handy oder am Laptop', 0, 90, 44, '#a9d8ff');
-      } else if (game.phase === 'countdown') {
-        text(ctx, String(Math.ceil(game.timer)), 0, -40, 260 * (0.8 + 0.2 * (game.timer % 1)));
-        text(ctx, game.id === 'climb' ? `Hol dir ${game.level.rules.stars} Sterne` : 'Der Letzte gewinnt', 0, 150, 64);
-      } else if (game.phase === 'won' && game.winner) {
-        const style = PLAYER_STYLES[game.winner.style];
-        const words = `${nameOf(game.winner)} gewinnt!`;
-        text(ctx, words, 0, 0, Math.min(150, 2000 / words.length), style.color);
-      }
-    });
+    this.screens.over(ctx, game, this.panels, t);
     ctx.restore();
-  }
-
-  private drawLobby(ctx: CanvasRenderingContext2D): void {
-    const s = 330;
-    if (this.host.ready) {
-      drawQr(ctx, joinUrl(this.host.code), -s / 2, -s / 2, s);
-      text(ctx, 'Mit dem Handy scannen und mitspielen', 0, -s / 2 - 50, 48);
-    } else {
-      text(ctx, this.host.error || 'Verbindung wird aufgebaut …', 0, 0, 44);
-    }
-    text(ctx, this.game.players.length ? 'Start am Handy oder am Laptop' : 'Oder Pfeiltasten am Laptop drücken', 0, s / 2 + 50, 40, '#a9d8ff');
   }
 
   close(): void {
