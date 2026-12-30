@@ -46,7 +46,6 @@ export function drawMachine(ctx: Ctx, m: Machine, size: number, t: number): void
   if (!flying) ctx.rotate(tilt);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  if (m.flash > 0) ctx.filter = 'brightness(1.8)';
   const alpha = ctx.globalAlpha;
   switch (m.type) {
     case 'trampoline': {
@@ -446,6 +445,11 @@ export function drawMachine(ctx: Ctx, m: Machine, size: number, t: number): void
       neon(ctx, ring(0, 0, 30), '#ffffff', 2);
       neon(ctx, ring(0, 0, 34), color, 3, false);
       break;
+  }
+  // Getroffen: heller Schein darüber. Ein Filter würde jeden einzelnen Strich über eine eigene Ebene schicken.
+  if (m.flash > 0) {
+    ctx.globalCompositeOperation = 'lighter';
+    glow(ctx, 0, flying ? 0 : -28, 60, '#ffffff', 0.4);
   }
   ctx.restore();
 }

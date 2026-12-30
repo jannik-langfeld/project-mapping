@@ -24,6 +24,16 @@ Tafeln in `screens.ts` sind vorgezeichnete Bilder (`Sprite`), die nur bei neuem 
 
 Eine Person ist ihr Name, ohne Groß- und Kleinschreibung. Gleichzeitig gleiche Namen bekommen eine Nummer, die sich das Handy merkt. `GameSession` sammelt je Runde und schreibt erst beim Sieg, abgebrochene Runden zählen nicht. Allein ohne Gegner zählen nur die Punkte. Punkte sind Sterne (`star`) oder Abschüsse (`kill`); ein Abschuss gehört dem, der in den letzten vier Sekunden zuletzt getroffen hat.
 
+## Ruckelfrei
+
+Ein flüssiges Spiel geht vor Aussehen. Engpass ist die Grafik, nicht die Spiellogik (unter 0,1 ms je Bild). Vorher und nachher mit `npm run e2e -- tempo` messen.
+
+- Unbewegtes malt `paintLevel` einmal vor, Lichtschein kommt als fertiges Bild aus `glow`. Keine Verläufe, Filter oder Schatten je Bild auf großen Flächen.
+- Im Spiel laufen die Animationen in halber Auflösung und jedes zweite Bild (`output.ts`).
+- Beide Fenster teilen sich Prozessor und Grafik. Das Bedienfenster zeichnet im Spiel nur etwa zehnmal je Sekunde, solange niemand die Maus bewegt.
+- `pace.ts` zeichnet gröber, wenn trotzdem Bilder fehlen. Die Bildrate steht oben im Bedienfenster.
+- Der Takt kommt aus `requestAnimationFrame`, nicht aus `performance.now()`.
+
 ## Neues Spiel
 
 1. Klasse von `Arena` ableiten: `id`, `create`, `prepare`, `tick`, `burn`, `harm`, nach Bedarf `fire`, `pressed`, `steering`, `carried`, `reset`.

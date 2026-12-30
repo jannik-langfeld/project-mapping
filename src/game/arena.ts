@@ -221,7 +221,8 @@ export abstract class Arena<P extends Player = Player> {
   /** Rechnet in festen kleinen Schritten, damit Sprünge bei jeder Bildrate gleich hoch sind. */
   update(seconds: number): void {
     if (this.paused) return;
-    const steps = Math.max(1, Math.ceil(Math.min(seconds, 0.1) * 120));
+    // Der kleine Abzug hält es bei 60 Hz bei zwei Schritten, sonst wechselt es durch Rundung zwischen zwei und drei.
+    const steps = Math.max(1, Math.ceil(Math.min(seconds, 0.1) * 120 - 0.05));
     for (let i = 0; i < steps; i++) this.step(Math.min(seconds, 0.1) / steps);
   }
 

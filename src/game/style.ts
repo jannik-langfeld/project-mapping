@@ -74,14 +74,29 @@ export function plate(ctx: Ctx, shape: Path2D, top: number, bottom: number, rim 
   ctx.stroke(shape);
 }
 
+const glows = new Map<string, ImageBitmap>();
+const GLOW = 64;
+/** Ein Lichtschein je Farbe, einmal gemalt. Ein Verlauf je Aufruf und Bild kostet ein Vielfaches. */
+function glowOf(color: string): ImageBitmap {
+  let image = glows.get(color);
+  if (image) return image;
+  const c = new OffscreenCanvas(GLOW * 2, GLOW * 2);
+  const g = c.getContext('2d')!;
+  const light = g.createRadialGradient(GLOW, GLOW, 0, GLOW, GLOW, GLOW);
+  for (const [at, alpha] of [[0, 1], [0.4, 0.35], [1, 0]]) light.addColorStop(at, fade(color, alpha));
+  g.fillStyle = light;
+  g.fillRect(0, 0, GLOW * 2, GLOW * 2);
+  image = c.transferToImageBitmap();
+  glows.set(color, image);
+  return image;
+}
+
 /** Weicher Lichtschein. */
 export function glow(ctx: Ctx, x: number, y: number, r: number, color: string, alpha = 0.7): void {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, fade(color, alpha));
-  g.addColorStop(0.4, fade(color, alpha * 0.35));
-  g.addColorStop(1, fade(color, 0));
-  ctx.fillStyle = g;
-  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  const before = ctx.globalAlpha;
+  ctx.globalAlpha = before * Math.min(1, Math.max(0, alpha));
+  ctx.drawImage(glowOf(color.slice(0, 7)), x - r, y - r, r * 2, r * 2);
+  ctx.globalAlpha = before;
 }
 /** Kleines Licht mit weißem Kern. */
 export function lamp(ctx: Ctx, x: number, y: number, r: number, color: string, on = 1): void {
