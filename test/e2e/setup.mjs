@@ -7,6 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { PeerServer } from 'peer';
 import { preview } from 'vite';
+import { probe } from './tempo.mjs';
 
 // Playwright gehört nicht zu den Abhängigkeiten, es muss auf dem Rechner vorhanden sein.
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -55,6 +56,7 @@ export async function room({ browser, url }, game) {
   };
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   context.setDefaultTimeout(8000);
+  await context.addInitScript(probe);
   const editor = await context.newPage();
   watch(editor, 'Bedienfenster');
   await editor.addInitScript((saved) => { localStorage['project-mapping'] ??= saved; }, JSON.stringify({ current: 0, maps: [ROOM] }));

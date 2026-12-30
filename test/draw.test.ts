@@ -24,7 +24,7 @@ function strict(): { ctx: CanvasRenderingContext2D; depth: () => number } {
     createRadialGradient: (...a: number[]) => { numbers(a); radius(a[2], a[5]); return gradient; },
     arc: (...a: number[]) => { numbers(a); radius(a[2]); },
     ellipse: (...a: number[]) => { numbers(a); radius(a[2], a[3]); },
-    globalAlpha: 1,
+    globalAlpha: 1, canvas: { width: 1920, height: 1080 },
   };
   const ctx = new Proxy(own, {
     get: (o, key: string) => o[key] ?? ((...a: unknown[]) => numbers(a)),
@@ -38,6 +38,13 @@ beforeAll(() => {
     lineTo(...a: number[]): void { numbers(a); }
     closePath(): void { /* nichts zu prüfen */ }
     ellipse(...a: number[]): void { numbers(a); radius(a[2], a[3]); }
+  });
+});
+beforeAll(() => {
+  // Vorgemaltes geht durch dieselbe strenge Prüfung.
+  vi.stubGlobal('OffscreenCanvas', class {
+    getContext(): CanvasRenderingContext2D { return strict().ctx; }
+    transferToImageBitmap(): { close: () => void } { return { close: () => undefined }; }
   });
 });
 afterAll(() => { vi.unstubAllGlobals(); });

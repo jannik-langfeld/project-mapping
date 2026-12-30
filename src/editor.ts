@@ -72,8 +72,10 @@ export function startEditor(): void {
   let output: Window | null = null;
   let outputSeen = 0;
   let outputFullscreen = false;
+  let outputRate = 0;
   let aspect = 16 / 9;
   let shownGame = '';
+  let shownQr = '';
   let undo: string[] = [];
   let redo: string[] = [];
   let snapshot = JSON.stringify(store.map);
@@ -464,7 +466,8 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     [...gameChoice.children].forEach((b, i) => b.classList.toggle('on', GAMES[i] === chosen));
     gameText.textContent = chosen.text;
     qr.hidden = !game?.ready;
-    if (game?.ready) drawQr(qr.getContext('2d')!, game.url, 0, 0, qr.width);
+    // Diese Stelle läuft bei jeder neuen Laufzeit eines Handys, der Code ändert sich dabei nicht.
+    if (game?.ready && shownQr !== game.url) drawQr(qr.getContext('2d')!, (shownQr = game.url), 0, 0, qr.width);
     gameHint.textContent = !open ? 'Klicke auf „Beamer starten“, dann erscheint hier der QR-Code.'
       : !game?.ready ? game?.error || 'Verbindung wird aufgebaut …'
       : `Mit dem Handy scannen. Alle müssen im selben WLAN sein. ${chosen.keys}`;
@@ -1223,6 +1226,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     }
     outputSeen = performance.now();
     outputFullscreen = e.data.fullscreen;
+    outputRate = e.data.rate;
     game = mode === 'game' ? e.data.game : null;
     refreshGame();
     if (scanning) showScan(e.data.scan);
@@ -1386,7 +1390,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
 
   function showStatus(now: number): void {
     const open = output !== null && !output.closed && now - outputSeen < 4000;
-    const text = !open ? 'Beamer aus' : outputFullscreen ? 'Beamer läuft' : 'Beamerfenster offen';
+    const text = !open ? 'Beamer aus' : `${outputFullscreen ? 'Beamer läuft' : 'Beamerfenster offen'}${mode === 'game' && outputRate ? ` · ${outputRate} Bilder/s` : ''}`;
     if (status.textContent !== text) status.textContent = text;
     status.classList.toggle('live', open);
     const label = output && !output.closed ? 'Beamer zeigen' : 'Beamer starten';
@@ -1394,8 +1398,14 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   }
 
   let frames = 0;
+  let drawn = 0;
+  let touched = 0;
+  for (const type of ['pointerdown', 'pointermove', 'wheel']) addEventListener(type, () => { touched = performance.now(); }, { passive: true });
   function loop(now: number): void {
     requestAnimationFrame(loop);
+    // Beide Fenster teilen sich Prozessor und Grafik. Solange hier niemand etwas tut, gehört die Leistung dem Spiel an der Wand.
+    if (mode === 'game' && !scanning && output && !output.closed && now - touched > 1000 && now - drawn < 95) return;
+    drawn = now;
     layout();
     renderer.draw(black ? [] : mode === 'game' ? surfaces().filter(glows).map((s) => ({ ...s, intensity: s.intensity * 0.4 })) : surfaces().filter(glows), aspect, clock());
     drawOverlay();

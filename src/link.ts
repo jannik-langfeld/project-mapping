@@ -22,7 +22,7 @@ export interface Frame {
 
 export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'start' } | { type: 'key'; key: string; down: boolean };
 export type ToEditor =
-  | { type: 'hello'; width: number; height: number; fullscreen: boolean; game: GameStatus | null; scan: ScanStatus | null }
+  | { type: 'hello'; width: number; height: number; fullscreen: boolean; /** Gezeigte Bilder je Sekunde. */ rate: number; game: GameStatus | null; scan: ScanStatus | null }
   /** Neue Fläche vom Handy-Scan. */
   | { type: 'scanned'; points: Vec2[] };
 

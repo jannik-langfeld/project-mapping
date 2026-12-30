@@ -1,6 +1,7 @@
 /** `npm run e2e` spielt alles durch, `npm run e2e -- controller` nur einen Ablauf. Vorher `npm run build`. */
 import assert from 'node:assert/strict';
 import { LANDSCAPE, PORTRAIT, room, servers, SHOTS, until } from './setup.mjs';
+import { measure } from './tempo.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.02, `${a} statt ${b}`);
 
@@ -321,6 +322,33 @@ const scenarios = {
     await r.editor.click('.scan-box button:has-text("Fertig")');
     await until(async () => (await r.players()).length === 0 && r.editor.locator('.scan-box').isHidden(), 'Scan zu');
     await context.close();
+    await r.close();
+  },
+
+  /** Volles Level in Full HD mit zwei Handys: Rechenzeit und Zeichenbefehle je Bild, in Beamer- und Bedienfenster. */
+  async tempo(env) {
+    const r = await room(env, 'Möbelkrieg');
+    await r.beamer.setViewportSize({ width: 1920, height: 1080 });
+    // Immer dasselbe zufällige Level, damit sich Messungen vergleichen lassen.
+    await r.editor.evaluate(() => { let n = 7; Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647; });
+    await r.editor.selectOption('select[aria-label^="Wie viel"]', { label: 'Wild' });
+    await r.editor.click('button.make');
+    const phones = [await r.phone(LANDSCAPE), await r.phone(LANDSCAPE)];
+    await until(async () => (await r.players()).length === 2, 'zwei Mitspieler');
+    const show = async (name) => {
+      const [wall, desk] = await Promise.all([measure(r.beamer, 5000), measure(r.editor, 5000)]);
+      console.log(`  ${name} Beamer ${JSON.stringify(wall)}\n  ${name} Bedienfenster ${JSON.stringify(desk)}`);
+    };
+    await show('Lobby');
+    await r.startRound();
+    await until(async () => (await phones[0].bar()).includes('♥'), 'Runde läuft');
+    for (const [i, p] of phones.entries()) {
+      const [stick, fire] = [await p.middle('.pad.move'), await p.middle('.pad.shoot')];
+      await p.touch('touchStart', [stick, fire]);
+      await p.touch('touchMove', [p.off(stick, i ? -50 : 50, -20), fire]);
+    }
+    await show('Runde');
+    await r.shot('tempo');
     await r.close();
   },
 
