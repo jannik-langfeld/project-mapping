@@ -70,7 +70,19 @@ main { min-width: 0; display: flex; flex-direction: column; align-items: center;
 .overlay { touch-action: none; }
 .empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--soft); pointer-events: none; padding: 20px; }
 .empty strong { font-size: 20px; color: var(--text); }
-.tip { margin: 0; min-height: 42px; max-width: 70ch; text-align: center; color: var(--soft); }
+.shapes { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; }
+.shapes button { padding: 5px; line-height: 0; }
+.shapes svg { width: 100%; max-width: 22px; }
+.under { display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; min-height: 64px; }
+.row.zoom { flex: none; display: flex; align-items: center; }
+.zoom button { padding: 4px 9px; }
+.zoom button:nth-child(2) { min-width: 62px; }
+.zoom label { white-space: nowrap; }
+.popup h3 { font-size: 12px; font-weight: 600; color: var(--soft); margin: 4px 0 0; }
+.popup .rename { font-weight: 600; width: 100%; }
+.popup .row { display: flex; flex-wrap: wrap; gap: 6px; }
+.popup .row button { flex: 1 1 auto; font-size: 13px; padding: 5px 9px; }
+.tip { margin: 0; min-height: 42px; max-width: 70ch; color: var(--soft); }
 .tip.alert { color: #ffd23c; }
 .controls { display: grid; gap: 10px; }
 .controls label { display: grid; gap: 4px; }
