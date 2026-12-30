@@ -5,6 +5,7 @@
 | `net/protocol.ts` | Nachrichten, Prüfung (`readPhone`), Kanal, Adresse für den QR-Code |
 | `net/host.ts` | Beamerseite: nimmt Handys an, wirft stille nach 8 Sekunden hinaus |
 | `net/phone.ts` | Handyseite: Verbindung, Controller 1, Vollbild |
+| `net/phone.css`, `net/art.ts` | Look am Handy: Farben, Formen, Animationen; Symbole, Figuren, Hintergrund |
 | `net/menu.ts` | Menü am Handy (Pause, Ende, Statistik, Spiel, Steuerung) und Namenseingabe |
 | `net/pads.ts` | Controller 2 und 3 (`createDeck`), Sprunggeste (`Lift`), Neigung (`leanOf`) |
 | `net/qr.ts` | QR-Code |
@@ -20,6 +21,10 @@ Der öffentliche PeerJS-Dienst vermittelt nur den ersten Kontakt, danach läuft 
 - Das Spiel wechselt am Handy nur in der Lobby. `output.ts` übernimmt es sofort und meldet es dem Bedienfenster (`choose`).
 
 Der Handy-Scan nutzt denselben `Host` mit eigenem Code und eigener Handyseite, siehe `docs/scan.md`.
+
+## Look
+
+Tafeln mit abgeschrägten Ecken: Die Fläche selbst ist die leuchtende Kante (`--edge`), `::before` das Innere (`--fill`), `::after` das Licht beim Drücken. Animiert werden nur `transform` und `opacity`. Daueranimationen stehen nur in `.join` und `.sheet`, während des Spielens läuft keine (`e2e -- menue` prüft das). Die Schrift Oxanium steckt in der HTML-Datei.
 
 ## Controller
 
