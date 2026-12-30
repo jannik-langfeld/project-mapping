@@ -15,6 +15,10 @@
 | `game/goods.ts` | Waffen, Fallen und Preise, auch für den Laden am Handy (`net/shop.ts`) |
 | `game/paths.ts` | Wege der Gegner über Möbel (`hop`) und durch die Luft, einmal je Level berechnet |
 | `game/wave-draw.ts`, `game/wave-hud.ts` | Aussehen und Anzeigen von Welle |
+| `game/bash.ts` | Abrissparty: Schläge (`BLOWS`), Flug, Greifhaken, Pakete (`DROPS`), Rauswurf, Schlussphase |
+| `game/bash-stage.ts` | Macht aus dem Level eine Arena: Abgrund statt Boden, Stege in großen Lücken, Startplätze |
+| `game/bash-bot.ts` | Computergegner von Abrissparty |
+| `game/bash-draw.ts`, `game/bash-hud.ts` | Aussehen und Anzeigen von Abrissparty |
 | `game/draw.ts` | Zeichnet alles auf ein 2D-Canvas über den Animationen |
 
 ## Ablauf
@@ -51,6 +55,17 @@ Ein flüssiges Spiel geht vor Aussehen. Engpass ist die Grafik, nicht die Spiell
 - Der Reaktor steht auf dem Boden in der Mitte oder auf dem Element `reactor`.
 - Figuren mit eigenen Fähigkeiten: Startwerte stehen in `create` und `prepare`, Energie in `maxHp`.
 
+## Abrissparty
+
+- Raus ist, wer unter `abyss` fällt oder im Flug schneller als `BREAK` gegen Seite oder Decke kommt. Langsamer prallt man ab, deshalb wirft ein Treffer ohne Schaden niemanden durch die Wand.
+- Die Flugwucht ist `power + growth × heat`, dazu Hammer, Körperbau und Schlussphase (`boost`). Nach jedem Umstellen dieser Zahlen vier Computer gegeneinander spielen lassen: Eine Runde soll meist 1,5 bis 2,5 Minuten dauern.
+- Treffer halten beide kurz an (`freeze`), danach fliegt der Getroffene mit eigener Physik (`fly` in `carried`). Das ganze Bild wackelt nie, sonst passte es nicht mehr auf die Möbel.
+- Zwei Knöpfe reichen: Schlag tippen schlägt sofort, länger als `HOLD` halten wirft den Haken. Anlauf macht aus dem Schlag eine Ramme, hoch und runter Heber und Stampfer, runter und springen lässt durch dünne Bretter fallen.
+- Die üblichen Stufen (`made`) entfallen, `fillGaps` setzt eigene Stege. Nur Stege brechen, echte Möbel nie, und zwei Plätze bleiben immer. `scene` ist das Hintergrundbild ohne Stege.
+- Weiten in Metern rechnen mit einer 1,80 m großen Figur (`METER`).
+- `npm run e2e -- getuemmel` misst einen Kampf zu viert.
+- Figuren mit eigenen Fähigkeiten: neuer Eintrag in `BUILDS` (Gewicht, Kraft, Tempo, Haken), zugewiesen in `create`.
+
 ## Neues Spiel
 
 1. Klasse von `Arena` ableiten: `id`, `create`, `prepare`, `tick`, `burn`, `harm`, nach Bedarf `fire`, `pressed`, `steering`, `carried`, `reset`.
@@ -64,5 +79,5 @@ Ein flüssiges Spiel geht vor Aussehen. Engpass ist die Grafik, nicht die Spiell
 - `Controls.dir` (Controller 2 und 3) geht vor `aim` (Controller 1). `moveLook` in `brawl.ts` glättet das Zielen.
 - Größen und Geschwindigkeiten mit `size` malnehmen, die Figurengröße ist einstellbar.
 - Figuren, Schüsse und Explosionen gehen nie durch feste Möbel. Sicht prüft `Arena.sees`, Explosionen `Arena.blast`.
-- Allein spielt nur Möbelkrieg und Panzerschlacht gegen den Computer (`withBot`).
+- Allein spielt man in Möbelkrieg, Panzerschlacht und Abrissparty gegen den Computer (`withBot`).
 - Im Spiel laufen die Animationen mit 40 Prozent Helligkeit, damit Figuren auffallen.

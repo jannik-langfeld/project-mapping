@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { Bash, type BlowKind } from '../src/game/bash';
+import { drawArena, drawBash } from '../src/game/bash-draw';
+import { BashHud } from '../src/game/bash-hud';
 import { Brawl, WEAPONS, type WeaponId } from '../src/game/brawl';
 import { ELEMENT_TYPES } from '../src/game/catalog';
 import { drawBattle, drawFighters, drawLevel, drawParticles, drawPlayer, drawStar, drawTanks } from '../src/game/draw';
@@ -14,7 +17,7 @@ import { FOES, type FoeKind } from '../src/game/foes';
 import { GUNS, TRAPS, type GunId, type TrapId } from '../src/game/goods';
 import { Wave, type Foe, type Guard } from '../src/game/wave';
 import { drawWave } from '../src/game/wave-draw';
-import { titles, WaveHud } from '../src/game/wave-hud';
+import { waveTitles, WaveHud } from '../src/game/wave-hud';
 import { createSurface, emptyMap, type RoomMap } from '../src/model';
 
 /** Zeichenfläche, die wie der Browser bei ungültigen Werten abbricht und Sichern und Zurücksetzen mitzählt. */
@@ -206,6 +209,53 @@ it('zeichnet jede Lage in „Welle“ und malt im Kampf nichts Großes neu', () 
   }
   Object.assign(a.run, { kills: 5 });
   Object.assign(b.run, { helps: 1 });
-  expect(new Set(titles(g.players as Guard[]).values()).size).toBe(2);
+  expect(new Set(waveTitles(g.players as Guard[]).values()).size).toBe(2);
+  expect(depth()).toBe(0);
+});
+
+it('zeichnet jede Lage in „Abrissparty“ und malt im Kampf höchstens die getroffene Tafel neu', () => {
+  const { ctx, depth } = strict();
+  const panels = defaultPanels();
+  for (const size of [0.6, 1.5]) {
+    const g = new Bash(buildLevel(room, A, size), size);
+    const hud = new BashHud();
+    const [a, b] = ['a', 'b'].map((id) => g.join(id)!);
+    let t = 0;
+    const show = (seconds: number): void => {
+      for (let i = 0; i < seconds * 30; i++) {
+        g.update(1 / 30);
+        drawLevel(ctx, g.scene, size, (t += 1 / 30));
+        drawArena(ctx, g, t);
+        drawBash(ctx, g, t);
+        hud.draw(ctx, g, panels, t, false);
+      }
+    };
+    show(1);
+    g.start();
+    show(3.2);
+    expect(g.phase).toBe('play');
+    painted = 0;
+    show(0.5);
+    expect(painted).toBe(0);
+    g.surge = 1;
+    const drop = { vx: 200, vy: -100, on: false, fuse: 2, age: 0 };
+    g.drops.push(...(['bomb', 'hammer', 'cool'] as const).map((kind, i) => ({ ...drop, kind, x: 500 + i * 200, y: 300, by: i ? null : a })));
+    (['ring', 'beam', 'crack'] as const).forEach((kind) => g.traces.push({ kind, x: 300, y: 300, nx: 1, ny: 0, age: 0, life: 0.6, big: 200, color: 1 }));
+    for (const [i, f] of g.whole.filter((q) => q.helper).entries()) g.cracks.set(f, { hp: 3 - (i % 3), gone: i % 2, flash: 0.2 });
+    for (const kind of ['jab', 'finish', 'up', 'sweep', 'ram', 'stomp'] as BlowKind[]) {
+      Object.assign(a, { out: false, heat: 170, hammer: 2, dash: 1, blow: { kind, age: 0, dir: -1, hit: new Set() }, rope: { x: 500, y: 200, time: 0.2, pull: false, foe: null, land: 0 } });
+      Object.assign(b, { out: false, fly: 0.3, spin: 2, flash: 0.1, shield: 0.3, trail: [{ x: 1, y: 2 }, { x: 30, y: 40 }] });
+      show(0.2);
+    }
+    b.disc = { x: 500, y: 200, time: 2 };
+    show(0.2);
+    for (const by of [a, null]) {
+      g.news = { by, who: b, far: 12.3, age: 0.1, n: by ? 1 : 2 };
+      show(0.1);
+    }
+    Object.assign(b, { lives: 1, out: false, disc: null, shield: 0, x: 500, y: 1100, hitBy: { player: a, time: 3 } });
+    show(5);
+    expect(g.phase).toBe('won');
+  }
   expect(depth()).toBe(0);
 });

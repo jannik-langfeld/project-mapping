@@ -56,9 +56,9 @@ export type ControllerId = 1 | 2 | 3;
 export type Pad = 'jump' | 'shoot';
 export type Phase = 'lobby' | 'countdown' | 'play' | 'won';
 
-export const GAME_IDS = ['climb', 'brawl', 'tanks', 'wave'] as const;
+export const GAME_IDS = ['climb', 'brawl', 'tanks', 'wave', 'bash'] as const;
 export type GameId = (typeof GAME_IDS)[number];
-export const GAME_NAMES: Record<GameId, string> = { climb: 'Regalklettern', brawl: 'Möbelkrieg', tanks: 'Panzerschlacht', wave: 'Welle' };
+export const GAME_NAMES: Record<GameId, string> = { climb: 'Regalklettern', brawl: 'Möbelkrieg', tanks: 'Panzerschlacht', wave: 'Welle', bash: 'Abrissparty' };
 
 /** Ein Wert, den ein Spiel je Runde mit `Arena.mark` meldet und der in Rangliste und Rekorden auftaucht. */
 export interface StatDef {
@@ -91,6 +91,11 @@ export const GAME_STATS: Record<GameId, StatDef[]> = {
     { key: 'kills', record: 'Meiste Maschinen zerlegt', column: 'Kills', mode: 'sum' },
     { key: 'wave', record: 'Meiste Wellen geschafft', column: 'Welle', mode: 'max' },
     { key: 'helps', record: 'Meiste Wiederbelebungen', mode: 'sum' },
+  ],
+  bash: [
+    { key: 'outs', record: 'Meiste Rauswürfe', column: 'Rauswürfe', mode: 'sum' },
+    { key: 'flight', record: 'Weitester Rauswurf', column: 'Weite', mode: 'max', unit: 'm' },
+    { key: 'saves', record: 'Meiste Rettungen am Haken', mode: 'sum' },
   ],
 };
 export interface BoardRow { rank: number; name: string; me: boolean; style: number; score: number; rounds: number; wins: number; values: Record<string, number> }

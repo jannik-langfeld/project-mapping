@@ -23,6 +23,7 @@
 | Handy-Scan rechnet auf dem Handy | kein Video übers Netz, nur vier Ecken gehen zum Beamer |
 - **Neue Spiele sind fertige Spiele** (Wunsch von Patrick): hochwertig, mit Statistik und durchdachtem Ablauf.
 - **Einkaufen am Handy statt an der Wand:** jeder kauft gleichzeitig, und die Wand bleibt frei.
+- **Abrissparty ohne dritten Knopf:** Controller 1 bleibt, wie er ist; der Haken liegt auf dem gehaltenen Schlag, der Sprint kommt von selbst nach kurzem Anlauf.
 - **Look der Spiele:** düsteres Sci-Fi, dunkles Metall mit Neonkanten, nichts Kindliches (Wunsch von Patrick). Nur Leuchtendes trägt die Form, denn Schwarz ist am Beamer unsichtbar.
 
 ## Offen
@@ -31,8 +32,8 @@
 
 ## Plan
 
-1. Fertig: Show mit 12 Animationen, Handy als Controller, vier Spiele, Level-Editor mit 27 Elementen und 6 Fähigkeiten.
-2. Spiele: Abrissparty (sich von den Möbeln schubsen), danach wählbare Figuren mit eigenen Fähigkeiten.
+1. Fertig: Show mit 12 Animationen, Handy als Controller, fünf Spiele, Level-Editor mit 27 Elementen und 6 Fähigkeiten.
+2. Spiele: wählbare Figuren mit eigenen Fähigkeiten.
 3. Level mit dem Handy bearbeiten, ohne zum Laptop zu laufen. Weitere Elemente: Leiter, Seilrutsche, Schalter mit Türen, sprengbare Wände, Eis, Endgegner.
 4. Große Show: rund 30 Animationen, eigene Bilder und Videos, Musik, gespeicherte Karte nach dem Umstellen wieder anpassen.
 5. Baukasten für eigene Spiele ohne Code.

@@ -137,7 +137,7 @@ export function startOutput(): void {
     if (frame.panels && !frame.black) {
       ctx.save();
       ctx.scale(overlay.height / VIRTUAL_HEIGHT, overlay.height / VIRTUAL_HEIGHT);
-      drawPanelFrames(ctx, frame.map.panels, VIRTUAL_HEIGHT * aspect, VIRTUAL_HEIGHT, frame.panels.active, game?.id === 'tanks');
+      drawPanelFrames(ctx, frame.map.panels, VIRTUAL_HEIGHT * aspect, VIRTUAL_HEIGHT, frame.panels.active, game?.id === 'tanks' || game?.id === 'wave' || game?.id === 'bash');
       ctx.restore();
     }
     const ratio = devicePixelRatio * 1.5;

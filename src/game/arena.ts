@@ -71,7 +71,7 @@ export interface Controls {
 export const IDLE: Controls = { x: 0, jump: false, jumps: -1, aim: 0, dir: null, controller: 1, trigger: false, shots: -1 };
 
 export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn'
-  | 'wreck' | 'zap' | 'block' | 'build' | 'revive' | 'alarm';
+  | 'wreck' | 'zap' | 'block' | 'build' | 'revive' | 'alarm' | 'swing' | 'smash' | 'crash' | 'slam' | 'snap' | 'rope';
 export interface GameEvent<P extends Player = Player> { type: Effect; x: number; y: number; player: P | null }
 
 /** Gemeinsame Grundlage der Spiele: Mitspieler, Laufen, Springen, Plattformen, Portale und Rundenablauf. */

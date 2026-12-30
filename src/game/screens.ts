@@ -1,4 +1,5 @@
 import { nameOf, PLAYER_STYLES, type Player } from './arena';
+import type { Bash } from './bash';
 import type { Brawl } from './brawl';
 import type { Climb } from './climb';
 import { drawPlayer } from './draw';
@@ -8,10 +9,10 @@ import { chip, fade, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from 
 import type { Tanks } from './tanks';
 import type { Wave } from './wave';
 import { VIRTUAL_HEIGHT } from '../model';
-import { GAME_NAMES, GAME_STATS, type Board } from '../net/protocol';
+import { GAME_NAMES, GAME_STATS, type Board, type BoardRecord } from '../net/protocol';
 import { drawQr } from '../net/qr';
 
-type Game = Climb | Brawl | Tanks | Wave;
+type Game = Climb | Brawl | Tanks | Wave | Bash;
 const FONT = "'Oxanium', 'Bahnschrift', 'Segoe UI', system-ui, sans-serif";
 const CYAN = '#22e0ff';
 const SOFT = '#a9c4e6';
@@ -181,8 +182,10 @@ export class Screens {
     c.save();
     c.translate(275, 0);
     say(c, 'REKORDE', -255, -232, 26, STYLE.gold, 'left');
-    board.records.slice(0, 7).forEach((r, i) => {
-      const def = GAME_STATS[r.game].find((d) => d.key === r.key)!;
+    // Platz ist für sieben: erst der wichtigste Rekord jedes Spiels, dann die übrigen.
+    const place = (r: BoardRecord): number => GAME_STATS[r.game].findIndex((d) => d.key === r.key);
+    [...board.records].sort((a, b) => place(a) - place(b)).slice(0, 7).forEach((r, i) => {
+      const def = GAME_STATS[r.game][place(r)];
       const { color } = PLAYER_STYLES[r.style];
       const y = -206 + i * 74;
       const slot = chip(-260, y, 520, 64, 10);
@@ -251,8 +254,8 @@ export class Screens {
       if (next) this.at(ctx, game, panels, 'message', () => this.pop(ctx, next[0], next[1], 1, 0));
       return;
     }
-    // Welle hat eigene Anzeigen, siehe `wave-hud.ts`.
-    if (game.id !== 'wave') this.at(ctx, game, panels, 'score', () => this.drawScore(ctx, game, t));
+    // Manche Spiele haben eigene Anzeigen, siehe `wave-hud.ts` und `bash-hud.ts`.
+    if (game.id !== 'wave' && game.id !== 'bash') this.at(ctx, game, panels, 'score', () => this.drawScore(ctx, game, t));
     if (game.id === 'tanks' && game.active && game.phase === 'play') this.at(ctx, game, panels, 'turn', () => this.drawTurn(ctx, game));
     if (scene === 'pause') {
       // Eine einzelne dunkle Fläche; das Spiel steht, es bleibt also genug Zeit.
@@ -264,7 +267,7 @@ export class Screens {
       if (scene === 'pause') this.drawPause(ctx, age, t);
       else if (scene === 'countdown') this.drawCountdown(ctx, game, t);
       else if (scene === 'play') this.pop(ctx, 'LOS!', STYLE.heal, 1 + age * 0.7, 1 - age / 0.7);
-      else if (game.winner) this.drawWinner(ctx, game, game.winner, age, t);
+      else if (game.winner && game.id !== 'bash') this.drawWinner(ctx, game, game.winner, age, t);
     });
   }
 
@@ -278,7 +281,7 @@ export class Screens {
   }
 
   // ---------- Während des Spiels ----------
-  private drawScore(ctx: Ctx, game: Exclude<Game, Wave>, t: number): void {
+  private drawScore(ctx: Ctx, game: Exclude<Game, Wave | Bash>, t: number): void {
     const max = game.id === 'climb' ? game.level.rules.stars : game.id === 'brawl' ? game.level.rules.lives : game.level.rules.tankLives;
     const pitch = Math.min(38, 300 / max);
     const w = Math.max(190, max * pitch + 44);
@@ -373,7 +376,7 @@ export class Screens {
     this.pop(ctx, String(n), color, 0.8 + 0.45 * (1 - ease(k * 3)), 1);
     ctx.restore();
     ctx.translate(0, 196);
-    const goal = game.id === 'climb' ? `Hol dir ${game.level.rules.stars} Sterne` : game.id === 'wave' ? 'Beschützt gemeinsam den Reaktor' : 'Der Letzte gewinnt';
+    const goal = game.id === 'climb' ? `Hol dir ${game.level.rules.stars} Sterne` : game.id === 'wave' ? 'Beschützt gemeinsam den Reaktor' : game.id === 'bash' ? 'Schubst alle anderen in den Abgrund' : 'Der Letzte gewinnt';
     this.goal.draw(ctx, goal, 760, 90, (c) => {
       frame(c, -340, -34, 680, 68, CYAN, 16);
       say(c, goal, 0, 2, fit(c, goal, 40, 620));

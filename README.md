@@ -43,10 +43,11 @@ Steht der Beamer anders, muss neu gescannt werden.
 - **Möbelkrieg:** Handy quer halten. Links ist ein Joystick zum Laufen und Hoch- und Runterzielen, rechts unten springen, darüber schießen. Kisten bringen neue Waffen. Jeder hat drei Leben, allein spielt man gegen den Computer.
 - **Panzerschlacht:** Reihum. Joystick links und rechts fährt, hoch und runter stellt das Rohr. Schießen halten lädt die Kraft auf, loslassen feuert. Der andere Knopf wechselt das Geschoss. Volltreffer kosten zwei von vier Leben, nahe Einschläge eins.
 - **Welle:** Alle gemeinsam gegen Maschinen, auch allein. Sie kriechen aus roten Rissen in den Möbeln und wollen zum Reaktor. In der Bauzeit öffnet sich am Handy der Laden: Waffen, Fallen und Ausbau kosten Schrott, den alle für jeden Abschuss gleich bekommen. Eine gekaufte Falle stellt der Schießknopf dort auf, wo du stehst. **Bereit** drücken alle, wenn die Welle früher kommen soll. Wer am Boden liegt, dem hilft ein Mitspieler auf, indem er sich danebenstellt. Den Brecher trifft man nur von hinten gut, Bosse, wenn ihr Kern gelb leuchtet. Nach zehn Wellen kommt es auf den Schwarmkern an.
+- **Abrissparty:** Schubst euch von den Möbeln. Der Boden ist ein Abgrund, und je mehr Schaden jemand hat, desto weiter fliegt er, irgendwann sogar durch die Wand. Schlag tippen schlägt, Schlag halten wirft den Greifhaken: Er zieht Gegner heran oder rettet dich an die nächste Kante. Mit Anlauf wird der Schlag zur Ramme, Joystick hoch schlägt nach oben, runter in der Luft stampft. Zweimal springen geht auch. Bomben kann man wegschlagen. Nach zwei Minuten steigt der Abgrund. Jeder hat drei Leben, allein spielt man gegen den Computer.
 
 Der Controller läuft im Vollbild. Nur auf dem iPhone geht das im Browser nicht.
 
-Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Bestenliste zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. In Möbelkrieg, Panzerschlacht und Welle wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
+Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Bestenliste zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. In Möbelkrieg, Panzerschlacht, Welle und Abrissparty wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
 
 Die Statistik gehört zum Namen und liegt im Browser des Laptops. Wer wieder mit demselben Namen spielt, zählt weiter, auch mit einem anderen Handy. Abgebrochene Runden zählen nicht.
 

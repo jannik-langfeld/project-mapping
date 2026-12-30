@@ -42,7 +42,7 @@ function image(kind: FoeKind, step: number, lit: boolean, k: number): ImageBitma
   return made;
 }
 /** Feinheit der Bilder in groben Stufen, damit ein etwas gröberes Beamerbild nicht alles neu malen lässt. */
-const fine = (ctx: Ctx, size: number): number => {
+export const fine = (ctx: Ctx, size: number): number => {
   const m = ctx.getTransform();
   return Math.min(3, Math.max(0.5, Math.ceil((Math.hypot(m.a, m.b) || 1) * size * 2) / 2));
 };
