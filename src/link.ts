@@ -30,7 +30,7 @@ export interface Frame {
 
 export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'sound'; sound: Sound | null } | { type: 'media'; file: MediaFile } | { type: 'act'; act: RoundAction } | { type: 'key'; key: string; down: boolean };
 export type ToEditor =
-  | { type: 'hello'; width: number; height: number; fullscreen: boolean; game: GameStatus | null; scan: ScanStatus | null }
+  | { type: 'hello'; width: number; height: number; fullscreen: boolean; /** Gezeigte Bilder je Sekunde. */ rate: number; game: GameStatus | null; scan: ScanStatus | null }
   /** Dieses Bild oder Video fehlt dem Beamerfenster noch. */
   | { type: 'need'; id: string }
   /** Am Handy wurde ein anderes Spiel gewählt. */

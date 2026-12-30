@@ -3,6 +3,7 @@ import { drawCross, drawGuide, drawMarks } from './guide';
 import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
 import { drawPanelFrames } from './game/hud';
 import { glows, VIRTUAL_HEIGHT } from './model';
+import { Pace } from './pace';
 import { clock, dim, Renderer } from './renderer';
 import { ScanSession } from './scan/session';
 import { MediaPool } from './show/media';
@@ -33,6 +34,11 @@ export function startOutput(): void {
   let session: GameSession | null = null;
   let scan: ScanSession | null = null;
   let last = performance.now();
+  let pace = new Pace();
+  let playing = false;
+  let frames = 0;
+  let rate = 0;
+  let counted = { frames: 0, at: last };
   let wakeLock: WakeLockSentinel | null = null;
 
   const hello = (): void => {
@@ -41,6 +47,7 @@ export function startOutput(): void {
       width: innerWidth,
       height: innerHeight,
       fullscreen: isFullscreen(),
+      rate,
       game: session?.status() ?? null,
       scan: scan?.status() ?? null,
     };
@@ -51,11 +58,13 @@ export function startOutput(): void {
   const resize = (): void => {
     const ratio = devicePixelRatio;
     // Mehr als 1080 Zeilen kosten viel Leistung und bringen auf der Wand kaum etwas.
-    const k = Math.min(1, 1080 / (innerHeight * ratio));
-    canvas.width = Math.round(innerWidth * ratio * k);
-    canvas.height = Math.round(innerHeight * ratio * k);
-    overlay.width = Math.round(innerWidth * ratio);
-    overlay.height = Math.round(innerHeight * ratio);
+    const k = Math.min(1, 1080 / (innerHeight * ratio)) * ratio;
+    // Im Spiel sind die Animationen nur gedimmter Hintergrund, dort reicht die halbe Auflösung.
+    for (const [c, scale] of [[canvas, playing ? k / 2 : k], [overlay, playing ? k * pace.scale : k]] as const) {
+      const [w, h] = [Math.round(innerWidth * scale), Math.round(innerHeight * scale)];
+      // Auch gleiche Werte zu setzen löscht das Bild.
+      if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
+    }
     hint.hidden = isFullscreen();
     hello();
   };
@@ -99,13 +108,26 @@ export function startOutput(): void {
     editor?.postMessage({ type: 'choose', game: id } satisfies ToEditor, targetOrigin);
   };
 
-  const loop = (): void => {
+  // `now` ist der Takt des Bildschirms. Eine eigene Zeitmessung schwankt mit der Last, und die Figuren zittern.
+  const loop = (now: number): void => {
     requestAnimationFrame(loop);
-    const now = performance.now();
-    const seconds = (now - last) / 1000;
+    const seconds = Math.max(0, now - last) / 1000;
+    frames++;
+    if (now - counted.at >= 2000) {
+      rate = Math.round(((frames - counted.frames) * 1000) / (now - counted.at));
+      counted = { frames, at: now };
+    }
     last = now;
-    const aspect = canvas.width / canvas.height;
+    // Aus dem Fenster statt aus der Zeichenfläche: Gerundete Pixel würden beim Umschalten das Level neu berechnen.
+    const aspect = innerWidth / innerHeight;
     const game = frame?.game ?? null;
+    // Der Handy-Scan braucht scharfe Streifen in voller Auflösung.
+    const live = game !== null && !frame?.scan;
+    if (playing !== live) {
+      playing = live;
+      pace = new Pace();
+      resize();
+    } else if (playing && pace.tick(seconds * 1000)) resize();
     if (game && session) session.play(game.id);
     if (game && frame && !session) session = new GameSession(frame.map, aspect, game.size, game.id, choose);
     if (!game && session) {
@@ -132,7 +154,9 @@ export function startOutput(): void {
     const time = wall();
     if (play && program) play = advance(play, program, time, sound && sound.beats !== beats);
     beats = sound?.beats ?? beats;
-    if (play && program && !game && visible.length) renderer.show(picture(visible, program, play, time), aspect, clock(), sound);
+    // Im Spiel genügt jedes zweite Bild für den Hintergrund, die Zeit dazwischen gehört den Figuren.
+    if (playing && frames % 2 !== 0) { /* Bild davor bleibt stehen */ }
+    else if (play && program && !game && visible.length) renderer.show(picture(visible, program, play, time), aspect, clock(), sound);
     else renderer.draw(visible, aspect, clock(), sound);
     // Ein Fehler mitten im Zeichnen darf das nächste Bild nicht verschieben, deshalb jedes Mal ganz von vorn.
     ctx.reset();
@@ -152,5 +176,5 @@ export function startOutput(): void {
     if (active) drawGuide(ctx, active, { active: true, corner: guide.corner, fine: guide.fine, ratio });
     if (pointer) drawCross(ctx, pointer, ratio);
   };
-  loop();
+  requestAnimationFrame(loop);
 }

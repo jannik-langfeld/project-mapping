@@ -119,7 +119,7 @@ export interface Shape {
 }
 
 /** Halbe Dicke einer Linie in virtuellen Pixeln. */
-const LINE_HALF = 9;
+export const LINE_HALF = 9;
 /** Eine Linie leuchtet als schmales Band; dafür läuft der Umriss hin und auf der anderen Seite zurück. */
 function ribbon(line: Vec2[]): Vec2[] {
   const side = (sign: number): Vec2[] => line.map((p, i) => {

@@ -3,6 +3,7 @@
 | Datei | Inhalt |
 | --- | --- |
 | `editor.ts` | Bedienfenster: eine große Funktion `startEditor` mit Werkzeugen, Liste, Reglern, Rückgängig, Spielfeld rechts |
+| `desk.css`, `icons.ts` | Look des Bedienfensters und seine Symbole; Anordnung und Maße stehen in `style.css` |
 | `output.ts` | Beamerfenster: Vollbild, Bildschirm wach halten, Zeichenschleife, startet `GameSession` |
 | `link.ts` | Nachrichten zwischen beiden Fenstern (`Frame`, `ToOutput`, `ToEditor`) |
 | `effects.ts` | Animationen (`EFFECTS`), Gruppen und Stimmungen (`MOODS`) |
@@ -23,6 +24,13 @@
 | `map/menu.ts` | Rechtsklick-Menü der Flächen, gleich in Liste und Vorschau |
 | `guide.ts` | Umriss und Griffe, gleich in Vorschau und auf der Wand |
 | `store.ts` | Räume in `localStorage['project-mapping']` |
+
+## Look des Bedienfensters
+
+- Gleiche Formensprache wie am Handy: dunkle Tafeln, Schrift Oxanium, abgeschrägt nur die wichtigen Knöpfe. `--accent` ist in der Show türkis, im Spiel bernsteinfarben.
+- Neue Knöpfe als normales `<button>` ohne eigene Farben anlegen, dann passen sie von selbst.
+- Im Spiel läuft hier keine Daueranimation (`npm run e2e -- bedienung` prüft das). Der Lichtschein um die Bühne (`shine`) rechnet nur in der Show.
+- `style.css` gilt auch am Handy: Regeln für Bedienfenster-Teile mit häufigen Namen (`.bar`, `.needle`) an ihren Behälter binden.
 
 ## Neue Animation
 

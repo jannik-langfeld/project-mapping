@@ -12,6 +12,8 @@ export interface Platform {
   /** Nicht gezeichnet, sondern gerade erst dazugerechnet. */
   made?: boolean;
   floor?: boolean;
+  /** Gedachter Platz in einem Portal: Hier kommt man heraus. */
+  exit?: Platform;
   /** Zu schmal, um ein Ziel zu sein; stehen kann man trotzdem. */
   small?: boolean;
 }
@@ -42,7 +44,7 @@ export interface Level {
   elements: Placed[];
   rules: Rules;
   /** Was Figuren nicht erreichen: Flächen und Kennungen von Elementen. */
-  lost: { platforms: Platform[]; elements: Set<string> };
+  lost: { platforms: Platform[]; elements: Set<string>; sealed: number };
 }
 
 export const FIGURE_RADIUS = 26;
@@ -167,8 +169,13 @@ export function hop(scene: Scene, from: Platform, to: Platform, size: number): H
       const y0 = yAt(from, x0) - r;
       const cost = Math.abs(x1 - x0);
       if (cost > reach || y0 - y1 > rise || (best && best.cost <= cost)) continue;
-      const top = Math.min(y0, y1) - 14 * size;
-      if (free(x0, y0, x0, top) && free(x0, top, x1, top) && free(x1, top, x1, y1)) best = { from: x0, to: x1, cost };
+      // Mit etwas Schwung nach oben, oder flach in eine niedrige Lücke hinein.
+      for (const lift of [14, 2]) {
+        const top = Math.min(y0, y1) - lift * size;
+        if (!free(x0, y0, x0, top) || !free(x0, top, x1, top) || !free(x1, top, x1, y1)) continue;
+        best = { from: x0, to: x1, cost };
+        break;
+      }
     }
   }
   return best;
@@ -178,6 +185,7 @@ export function hop(scene: Scene, from: Platform, to: Platform, size: number): H
 function flood(scene: Scene, start: Platform, size: number, known: Map<Platform, Map<Platform, boolean>>): Set<Platform> {
   const seen = new Set([start]);
   for (const from of seen) {
+    if (from.exit) seen.add(from.exit);
     let row = known.get(from);
     if (!row) known.set(from, (row = new Map()));
     for (const to of scene.platforms) {
@@ -190,14 +198,68 @@ function flood(scene: Scene, start: Platform, size: number, known: Map<Platform,
   return seen;
 }
 
+interface Room {
+  /** Ob eine Figur überhaupt durch die Lücken von einem Brett zum anderen passt. */
+  joined(p: Platform, q: Platform): boolean;
+  /** Größe des Raums, in dem das Brett liegt. */
+  space(p: Platform): number;
+}
+/** Teilt den freien Platz in zusammenhängende Räume, wie sie Möbel und Linien abtrennen. */
+function rooms(scene: Scene, size: number): Room {
+  const r = FIGURE_RADIUS * size;
+  const cell = Math.max(9, r * 0.5);
+  const { box } = scene;
+  const cols = Math.ceil(box.w / cell);
+  const rows = Math.ceil(box.h / cell);
+  const labels = new Int32Array(cols * rows).fill(-1);
+  const open = (i: number): boolean => isClear(scene.solids, box.x + ((i % cols) + 0.5) * cell, box.y + (Math.floor(i / cols) + 0.5) * cell, r * 0.9);
+  const sizes: number[] = [0];
+  for (let first = 0; first < labels.length; first++) {
+    if (labels[first] >= 0) continue;
+    if (!open(first)) { labels[first] = 0; continue; }
+    const id = sizes.length;
+    const queue = [first];
+    labels[first] = id;
+    for (const i of queue) {
+      const x = i % cols;
+      for (const n of [x > 0 ? i - 1 : -1, x < cols - 1 ? i + 1 : -1, i - cols, i + cols]) {
+        if (n < 0 || n >= labels.length || labels[n] >= 0) continue;
+        labels[n] = open(n) ? id : 0;
+        if (labels[n]) queue.push(n);
+      }
+    }
+    sizes.push(queue.length);
+  }
+  const cache = new Map<Platform, Set<number>>();
+  const around = (p: Platform): Set<number> => {
+    const known = cache.get(p);
+    if (known) return known;
+    const found = new Set<number>();
+    for (let x = p.a.x; x <= p.b.x; x += cell) {
+      for (const up of [1, 1.2, 1.5]) {
+        const [c, w] = [Math.floor((x - box.x) / cell), Math.floor((yAt(p, x) - r * up - box.y) / cell)];
+        const id = c >= 0 && c < cols && w >= 0 && w < rows ? labels[w * cols + c] : 0;
+        if (id) found.add(id);
+      }
+    }
+    cache.set(p, found);
+    return found;
+  };
+  return {
+    // Ohne messbaren Platz lieber einmal zu viel suchen.
+    joined: (p, q) => !around(p).size || !around(q).size || [...around(p)].some((id) => around(q).has(id)),
+    space: (p) => Math.max(0, ...[...around(p)].map((id) => sizes[id])),
+  };
+}
+
 /** Ergänzt schwebende Stufen, bis man von jedem Stück Boden aus jede Fläche erreicht, auch an festen Möbeln vorbei. */
-function addHelpers(scene: Scene, size: number): void {
-  const half = 55 * size;
+function addHelpers(scene: Scene, size: number, start: Platform, room: Room, fine = false): void {
+  const half = (fine ? 22 : 55) * size;
   const r = FIGURE_RADIUS * size;
   const known = new Map<Platform, Map<Platform, boolean>>();
   const grid: Platform[] = [];
-  const dy = JUMP_HEIGHT * 0.68 * size * Math.min(1.5, scene.rules.jump);
-  const dx = 120 * size;
+  const dy = JUMP_HEIGHT * (fine ? 0.34 : 0.68) * size * Math.min(1.5, scene.rules.jump);
+  const dx = (fine ? 60 : 120) * size;
   const { box } = scene;
   for (let row = 1; row * dy < box.h - r * 2; row++) {
     const y = box.y + box.h - row * dy;
@@ -207,17 +269,20 @@ function addHelpers(scene: Scene, size: number): void {
       if (clear) grid.push({ a: { x: x - half, y }, b: { x: x + half, y }, helper: true, made: true });
     }
   }
+  // Gedachte Stufen aus Wandsprüngen dürfen mitten im Weg liegen.
+  grid.push(...scene.platforms.filter((p) => p.small && !p.exit));
   const middle = (p: Platform): Vec2 => ({ x: (p.a.x + p.b.x) / 2, y: (p.a.y + p.b.y) / 2 });
   const near = (p: Platform, q: Platform): boolean => {
     const [a, b] = [middle(p), middle(q)];
-    return Math.abs(a.x - b.x) < dx * 2.2 && Math.abs(a.y - b.y) < dy * 1.2;
+    return Math.abs(a.x - b.x) < 264 * size && Math.abs(a.y - b.y) < dy * (fine ? 2.4 : 1.2);
   };
-  const roots = scene.platforms.filter((p) => p.floor && !p.small);
-  for (const root of roots.length ? roots : scene.platforms.slice(0, 1)) {
+  // Der Hauptboden zuerst, danach findet man von jedem anderen Stück Boden zurück.
+  const roots = [start, ...scene.platforms.filter((p) => p.floor && !p.small && p !== start)];
+  for (const root of roots) {
     const targets = scene.platforms.filter((p) => !p.helper && !p.small && p !== root).sort((p, q) => middle(q).y - middle(p).y);
     let seen = flood(scene, root, size, known);
     for (const target of targets) {
-      if (seen.has(target)) continue;
+      if (seen.has(target) || !room.joined(root, target)) continue;
       // Breitensuche über mögliche Stufen: so wenige wie möglich.
       const back = new Map<Platform, Platform | null>();
       const queue = grid.filter((g) => [...seen].some((s) => hop(scene, s, g, size)));
@@ -294,10 +359,21 @@ function shafts(level: Level, size: number): Platform[] {
   return steps;
 }
 
-function findLost(level: Level, size: number, inner: Platform[]): Level['lost'] {
+/** Gedachte Plätze in den Portalen, damit auch abgetrennte Räume als erreichbar gelten. */
+function gates(level: Level, size: number): Platform[] {
+  const { portals } = level;
+  if (portals.length < 2) return [];
+  const list = portals.map(({ center: { x, y } }): Platform => {
+    const foot = y + FIGURE_RADIUS * size;
+    return { a: { x: x - 4, y: foot }, b: { x: x + 4, y: foot }, small: true };
+  });
+  list.forEach((p, i) => { p.exit = list[(i + 1) % list.length]; });
+  return list;
+}
+
+function findLost(level: Level, size: number, inner: Platform[], start: Platform, room: Room): Level['lost'] {
   const scene = { ...level, platforms: [...level.platforms, ...boosts(level, size), ...inner] };
-  const floors = level.platforms.filter((p) => p.floor && !p.small).sort((p, q) => q.b.x - q.a.x - (p.b.x - p.a.x));
-  const seen = flood(scene, floors[0] ?? level.platforms[0], size, new Map());
+  const seen = flood(scene, start, size, new Map());
   const platforms = level.platforms.filter((p) => !p.small && !seen.has(p));
   const elements = new Set<string>();
   for (const e of level.elements) {
@@ -305,7 +381,7 @@ function findLost(level: Level, size: number, inner: Platform[]): Level['lost'] 
     const under = scene.platforms.filter((p) => e.x >= p.a.x - 2 && e.x <= p.b.x + 2 && Math.abs(yAt(p, e.x) - e.y) < 6);
     if (!under.some((p) => seen.has(p))) elements.add(e.id);
   }
-  return { platforms, elements };
+  return { platforms, elements, sealed: platforms.filter((p) => !room.joined(start, p)).length };
 }
 
 interface Rim { surface: string; edge: number; a: Vec2; b: Vec2; n: Vec2 }
@@ -383,7 +459,7 @@ export function buildLevel(map: Pick<RoomMap, 'surfaces' | 'elements' | 'autoSte
   const r = FIGURE_RADIUS * size;
   const field = fieldOutline(map.field, aspect);
   const border = solidOf(field, true);
-  const level: Level = { width, height, platforms: [], solids: [border], edges: [...border.edges.map((e) => ({ ...e, rim: !e.top }))], field, box: border.box, portals: [], lava: [], elements: placeElements(map, aspect), rules: map.rules, lost: { platforms: [], elements: new Set() } };
+  const level: Level = { width, height, platforms: [], solids: [border], edges: [...border.edges.map((e) => ({ ...e, rim: !e.top }))], field, box: border.box, portals: [], lava: [], elements: placeElements(map, aspect), rules: map.rules, lost: { platforms: [], elements: new Set(), sealed: 0 } };
   const tops: Platform[] = [];
   for (const s of map.surfaces) {
     const shape = s.visible ? shapeOf(s, aspect) : null;
@@ -417,8 +493,26 @@ export function buildLevel(map: Pick<RoomMap, 'surfaces' | 'elements' | 'autoSte
   if (open.length && !open.some((p) => p.floor)) open.reduce((p, q) => (low(q) > low(p) ? q : p)).floor = true;
   level.platforms.push(...(open.length ? free : floors), ...parts);
   // Ergänzte Stufen rechnen ohne Wandsprung: Der ist eine Abkürzung, und der Computergegner kann ihn nicht.
-  if (map.autoSteps) addHelpers(level, size);
-  level.lost = findLost(level, size, shafts(level, size));
+  const room = rooms(level, size);
+  const wide = (p: Platform): number => p.b.x - p.a.x;
+  const ground = level.platforms.filter((p) => p.floor && !p.small);
+  // Gespielt wird im größten Raum, nicht in einer abgetrennten Ecke mit zufällig breitem Boden.
+  const start = ground.sort((p, q) => room.space(q) - room.space(p) || wide(q) - wide(p))[0] ?? level.platforms[0];
+  const inner = [...shafts(level, size), ...gates(level, size)];
+  if (map.autoSteps) {
+    // Neue Stufen öffnen manchmal weitere Wege, deshalb so oft, bis nichts mehr dazukommt.
+    for (let i = 0, before = -1; i < 4 && before !== level.platforms.length; i++) {
+      before = level.platforms.length;
+      addHelpers(level, size, start, room);
+    }
+    // Enge Stellen brauchen kürzere Stufen in kleineren Abständen, notfalls zusammen mit Wandsprüngen.
+    if (findLost(level, size, inner, start, room).platforms.some((p) => room.joined(start, p))) {
+      const scene = { ...level, platforms: [...level.platforms, ...inner] };
+      addHelpers(scene, size, start, room, true);
+      level.platforms.push(...scene.platforms.filter((p) => p.made && !level.platforms.includes(p)));
+    }
+  }
+  level.lost = findLost(level, size, inner, start, room);
   return level;
 }
 

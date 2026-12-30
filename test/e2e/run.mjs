@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { LANDSCAPE, PORTRAIT, room, servers, SHOTS, stage, surface, until } from './setup.mjs';
+import { measure } from './tempo.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.02, `${a} statt ${b}`);
 
@@ -105,6 +106,10 @@ const scenarios = {
       for (const n of names) await p.page.click(`.sheet button:has-text("${n}")`);
     };
     await one.shot('menue-klettern');
+    await menu(one);
+    await one.page.waitForTimeout(800);
+    await one.shot('menue-hochkant');
+    await one.page.click('.sheet .close');
     await menu(two, 'Spiel wechseln', 'Möbelkrieg');
     await one.page.waitForSelector('.phone.shooter');
     assert.equal(await r.editor.textContent('.games button.on'), 'Möbelkrieg', 'Bedienfenster zieht nach');
@@ -112,39 +117,71 @@ const scenarios = {
     assert.ok(await one.page.evaluate(() => document.body.classList.contains('shooter')), 'Spielwahl bleibt');
     await r.shot('menue-namen');
 
+    await menu(two);
+    await two.page.waitForTimeout(800);
+    await two.shot('menue-quer');
     await menu(two, 'Runde starten');
+    await r.beamer.waitForTimeout(800);
+    await r.shot('menue-countdown');
     await until(async () => (await one.bar()).includes('♥'), 'Runde läuft');
+    const moving = () => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity).length;
+    assert.equal(await one.page.evaluate(moving), 0, 'im Spiel läuft am Handy keine Daueranimation');
+    await two.shot('menue-controller');
+    await r.shot('menue-los');
     await menu(one, 'Pause');
     await until(async () => (await two.bar()).includes('Pause'), 'Pause bei allen');
+    await one.page.waitForTimeout(800);
     await one.shot('menue-pause');
     await r.shot('menue-pause-wand');
     await two.page.click('.bar button:has-text("Weiter")');
     await until(async () => !(await one.bar()).includes('Pause') && one.page.locator('.sheet').isHidden(), 'weiter');
     await menu(one, 'Runde beenden', 'Wirklich beenden');
     await until(async () => (await two.bar()).includes('Aufwärmen'), 'Runde beendet');
-    await menu(one, 'Statistik');
+    await menu(one, 'Bestenliste');
     await until(async () => (await one.page.textContent('.sheet')).includes('Noch keine Runde'), 'abgebrochene Runde zählt nicht');
     await one.page.click('.sheet .close');
 
     // Eine gespielte Vergangenheit unterschieben: Sie muss nach dem Neuladen zum Namen gehören.
     await r.beamer.evaluate(() => {
-      const g = (rounds, wins, points) => ({ rounds, wins, points });
+      const g = (score, rounds, wins, values) => ({ score, rounds, wins, values });
       localStorage['project-mapping-stats'] = JSON.stringify([
-        { name: 'PATRICK', seen: 1, games: { climb: g(4, 3, 17), brawl: g(6, 2, 11), tanks: g(1, 0, 0) } },
-        { name: 'Lena', seen: 1, games: { climb: g(5, 1, 12), brawl: g(3, 3, 8), tanks: g(2, 2, 3) } },
+        { name: 'PATRICK', seen: 1, style: 0, games: { climb: g(14, 4, 3, { stars: 17, pace: 2.4 }), brawl: g(10, 6, 2, { kills: 11, best: 4 }), tanks: g(1, 1, 0, { kills: 1 }) } },
+        { name: 'Lena', seen: 1, style: 2, games: { climb: g(7, 5, 1, { stars: 12, pace: 3.1 }), brawl: g(15, 3, 3, { kills: 8, best: 5 }), tanks: g(8, 2, 2, { kills: 3, direct: 2 }) } },
+        { name: 'Jonas', seen: 1, style: 3, games: { climb: g(9, 5, 2, { stars: 14, pace: 2.9 }), brawl: g(6, 4, 1, { kills: 6, best: 2 }), tanks: g(0, 0, 0, {}) } },
+        { name: 'Mia', seen: 1, style: 1, games: { climb: g(3, 3, 0, { stars: 6 }), brawl: g(4, 2, 1, { kills: 3, best: 3 }), tanks: g(3, 1, 1, { kills: 1, direct: 1 }) } },
       ]);
     });
     await r.beamer.reload();
     await until(async () => (await r.players()).length === 2, 'Handys wieder da', 20000);
-    await menu(one, 'Statistik');
+    await menu(one, 'Bestenliste');
     await until(async () => (await one.page.locator('.sheet .me').count()) === 1, 'eigene Statistik');
-    assert.equal(await one.page.textContent('.sheet .me'), 'PATRICK5111711');
-    await one.shot('menue-statistik');
+    assert.equal(await one.page.textContent('.sheet .me'), '2PATRICK25511', 'Rang, Punkte, Siege, Runden');
+    assert.equal(await one.page.textContent('.place.p1 strong'), 'Lena');
+    await one.page.waitForTimeout(1300);
+    await one.shot('menue-bestenliste');
+    await one.page.click('.tabs button:has-text("Regalklettern")');
+    assert.equal(await one.page.textContent('.place.p1 strong'), 'PATRICK', 'eigene Rangliste je Spiel');
+    await one.page.waitForTimeout(1300);
+    await one.shot('menue-bestenliste-spiel');
+    await one.page.click('.tabs button:has-text("Gesamt")');
+    await one.page.locator('.records').scrollIntoViewIfNeeded();
+    await one.page.waitForTimeout(400);
+    await one.shot('menue-rekorde');
+    await one.page.click('.sheet .wall');
+    await r.beamer.waitForTimeout(900);
+    await r.shot('menue-bestenliste-wand');
+
+    await until(async () => { await menu(two, 'Spiel wechseln', 'Regalklettern'); return !(await one.page.evaluate(() => document.body.classList.contains('shooter'))); }, 'hochkant');
+    await menu(one, 'Bestenliste');
+    await one.page.waitForSelector('.podium');
+    await one.page.waitForTimeout(1300);
+    await one.shot('menue-bestenliste-hochkant');
     await one.page.click('.sheet .close');
 
     const again = await one.page.context().newPage();
     await again.goto(one.page.url());
     await again.waitForSelector('.join h1:has-text("Hallo Patrick")');
+    await again.waitForTimeout(500);
     await again.screenshot({ path: `${SHOTS}/menue-beitreten.png` });
     await until(async () => (await one.bar()).includes('anderen Tab'), 'alter Tab gibt ab');
     await again.waitForTimeout(3000);
@@ -159,10 +196,12 @@ const scenarios = {
     const p = await r.phone(LANDSCAPE, 'Patrick');
     await p.page.click('.bar button:has-text("Runde starten")');
     await until(async () => (await p.bar()).includes('gewinnt'), 'Computer gewinnt', 60000);
+    await r.beamer.waitForTimeout(1200);
+    await r.shot('statistik-sieger');
     await p.page.click('.open-menu');
-    await p.page.click('.sheet button:has-text("Statistik")');
+    await p.page.click('.sheet button:has-text("Bestenliste")');
     await until(async () => (await p.page.locator('.sheet .me').count()) === 1, 'eigene Statistik');
-    assert.equal(await p.page.textContent('.sheet .me'), 'Patrick0100', 'eine Runde, kein Sieg');
+    assert.equal(await p.page.textContent('.sheet .me'), '1Patrick001', 'eine Runde, kein Sieg, kein Punkt gegen den Computer');
     await r.close();
   },
 
@@ -405,6 +444,33 @@ const scenarios = {
     await r.close();
   },
 
+  /** Volles Level in Full HD mit zwei Handys: Rechenzeit und Zeichenbefehle je Bild, in Beamer- und Bedienfenster. */
+  async tempo(env) {
+    const r = await room(env, 'Möbelkrieg');
+    await r.beamer.setViewportSize({ width: 1920, height: 1080 });
+    // Immer dasselbe zufällige Level, damit sich Messungen vergleichen lassen.
+    await r.editor.evaluate(() => { let n = 7; Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647; });
+    await r.editor.selectOption('select[aria-label^="Wie viel"]', { label: 'Wild' });
+    await r.editor.click('button.make');
+    const phones = [await r.phone(LANDSCAPE), await r.phone(LANDSCAPE)];
+    await until(async () => (await r.players()).length === 2, 'zwei Mitspieler');
+    const show = async (name) => {
+      const [wall, desk] = await Promise.all([measure(r.beamer, 5000), measure(r.editor, 5000)]);
+      console.log(`  ${name} Beamer ${JSON.stringify(wall)}\n  ${name} Bedienfenster ${JSON.stringify(desk)}`);
+    };
+    await show('Lobby');
+    await r.startRound();
+    await until(async () => (await phones[0].bar()).includes('♥'), 'Runde läuft');
+    for (const [i, p] of phones.entries()) {
+      const [stick, fire] = [await p.middle('.pad.move'), await p.middle('.pad.shoot')];
+      await p.touch('touchStart', [stick, fire]);
+      await p.touch('touchMove', [p.off(stick, i ? -50 : 50, -20), fire]);
+    }
+    await show('Runde');
+    await r.shot('tempo');
+    await r.close();
+  },
+
   /** Reihum: Schuss mit Controller 1, danach ist das andere Handy dran. */
   async panzer(env) {
     const r = await room(env, 'Panzerschlacht');
@@ -427,6 +493,40 @@ const scenarios = {
 };
 
 const shows = {
+  /** Bilder vom Bedienfenster: leer, Show und Spiel. Im Spiel darf sich dort nichts dauerhaft bewegen, das kostet Bilder an der Wand. */
+  async bedienung(env) {
+    const pic = (page, name) => page.screenshot({ path: `${SHOTS}/bedienung-${name}.png` });
+    const moving = (page) => page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity && a.effect.target.checkVisibility()).length);
+    const fits = (page) => page.evaluate(() => ['header', '.left', '.right'].every((q) => { const e = document.querySelector(q); return e.scrollWidth <= e.clientWidth; }));
+    const empty = await stage(env, { version: 1, name: 'Neu', surfaces: [] });
+    await empty.editor.waitForTimeout(400);
+    await pic(empty.editor, 'leer');
+    await empty.close();
+    const show = await stage(env, {
+      version: 1, name: 'Wohnzimmer',
+      surfaces: [surface('neon', 0.06, 0.12, 0.25, 0.7), surface('aquarium', 0.38, 0.3, 0.24, 0.25), surface('kaleido', 0.7, 0.2, 0.2, 0.36, 'ellipse')],
+    });
+    await show.editor.click('.plus');
+    await show.editor.waitForTimeout(2500);
+    assert.ok(await fits(show.editor), 'Show passt in die Breite');
+    await pic(show.editor, 'show');
+    await show.close();
+    const r = await room(env, 'Möbelkrieg');
+    await r.editor.click('button.make');
+    await r.editor.mouse.move(600, 60);
+    await until(async () => (await moving(r.editor)) === 0, 'keine Daueranimation im Spiel');
+    await r.editor.waitForTimeout(400);
+    assert.ok(await fits(r.editor), 'Spiel passt in die Breite');
+    await pic(r.editor, 'spiel');
+    await r.editor.locator('.items button').first().scrollIntoViewIfNeeded();
+    await r.editor.locator('aside.right').evaluate((a) => a.scrollBy(0, 300));
+    const box = await r.editor.locator('.overlay').boundingBox();
+    await r.editor.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.8, { button: 'right' });
+    await r.editor.waitForTimeout(400);
+    await pic(r.editor, 'elemente');
+    await r.close();
+  },
+
   /** Jede Animation auf einem Bild, je zwölf zusammen; ein kaputter Shader meldet sich als Fehler. */
   async animationen(env) {
     const r = await stage(env, { version: 1, name: 'Alle', surfaces: [surface('neon', 0, 0, 0.1, 0.1)] });
@@ -680,6 +780,22 @@ const mapping = {
     await drag([0.403, 0.623], [0.5, 0.8]);
     await close((await last()).points[0].x, 0.4, 'eingerastet');
     assert.ok(Math.abs((await last()).points[0].x - 0.4) < 0.0005, 'genau auf der Ecke');
+
+    // Im Spiel vergrößert sich das Level mit, ein Klick trifft trotzdem die Fläche unter dem Zeiger.
+    await editor.click('.modes button:has-text("Spiel")');
+    await editor.waitForTimeout(250);
+    // Ohne die Zeitleiste der Show liegt die Bühne an einer anderen Stelle.
+    const play = await editor.locator('.overlay').boundingBox();
+    const spot = [play.x + 0.3 * play.width, play.y + 0.8 * play.height];
+    await editor.mouse.move(...spot);
+    await editor.mouse.wheel(0, -300);
+    await editor.waitForTimeout(250);
+    await editor.mouse.click(...spot);
+    await shot('spiel');
+    assert.match(await editor.textContent('.surfaces li.on'), /Viereck/);
+    await editor.click('.modes button:has-text("Show")');
+    await editor.click('.zoom button:nth-child(2)');
+    await editor.click('.surfaces li >> nth=0');
 
     // Kopieren in einen anderen Raum.
     await editor.keyboard.press('Control+c');
