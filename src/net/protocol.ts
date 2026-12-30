@@ -1,5 +1,5 @@
 import type { Vec2 } from '../geometry';
-import { STEPS } from '../scan/stripes';
+import { ALL_STEPS } from '../scan/stripes';
 
 /** Was das Handy schickt. Der ganze Zustand steckt in jeder Nachricht, ein verlorenes Paket schadet also nicht. */
 export interface PhoneInput {
@@ -105,7 +105,7 @@ export function readPhone(raw: unknown): FromPhone | null {
     return name ? { t: 'name', name } : null;
   }
   if (m.t === 'ping') return { t: 'ping', at: clean(m.at, 0, Number.MAX_SAFE_INTEGER) };
-  if (m.t === 'pattern') return Number.isInteger(m.n) && Number(m.n) >= -1 && Number(m.n) < STEPS ? { t: 'pattern', n: Number(m.n) } : null;
+  if (m.t === 'pattern') return Number.isInteger(m.n) && Number(m.n) >= -1 && Number(m.n) < ALL_STEPS ? { t: 'pattern', n: Number(m.n) } : null;
   if (m.t === 'outline') return { t: 'outline', p: corners(m.p) };
   if (m.t === 'surface') {
     const p = corners(m.p);

@@ -26,12 +26,12 @@ Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
 ### Flächen mit dem Handy scannen
 
 1. Beamer starten, ins Beamerfenster klicken und links **Mit dem Handy scannen** wählen.
-2. QR-Code scannen und die Kamera erlauben. Das Handy am besten einen Meter neben dem Beamer fest anlehnen, sodass es den weißen Rahmen ganz sieht. Licht möglichst aus.
-3. **Scan starten** und das Handy rund 15 Sekunden nicht anfassen.
-4. Auf dem Foto ein Möbel oder Bild antippen. Der Umriss erscheint auch auf der Wand, die Ecken lassen sich ziehen.
+2. QR-Code scannen und die Kamera erlauben. Das Handy am besten einen Meter neben dem Beamer fest anlehnen, quer und so weit weg, dass es den weißen Rahmen ganz sieht: etwa das 1- bis 1,3-Fache der Bildbreite. Licht möglichst aus.
+3. **Scan starten** und das Handy rund 20 Sekunden nicht anfassen.
+4. Auf dem Foto ein Möbel oder Bild antippen oder grob ein Viereck darüberziehen. Der Umriss erscheint auch auf der Wand, die Ecken lassen sich ziehen.
 5. **Übernehmen**. Danach das nächste Möbel antippen oder am Laptop auf **Fertig** klicken.
 
-Steht der Beamer anders, muss neu gescannt werden.
+Steht der Beamer anders, muss neu gescannt werden. Passt etwas nicht, gibt **Scan sichern** alles als ein Bild heraus, mit dem sich der Fehler nachrechnen lässt.
 
 ## Spielen
 
