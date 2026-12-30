@@ -27,6 +27,7 @@ Alles steckt in `RoomMap` und ist reines JSON, damit später auch das Handy es �
 - Boden (`Platform.floor`) ist die Unterkante des Spielfelds und jedes flache Möbel darauf. Dort starten Figuren und Erreichbarkeit, Sterne liegen woanders.
 - Oberkanten übernimmt die Standprüfung in `Arena.movePlayer`, alle anderen Kanten `Arena.collide`.
 - `hop` prüft einen Sprung samt Hindernissen. Darauf bauen Erreichbarkeit, ergänzte Stufen und der Weg des Computergegners.
+- `addHelpers` läuft erst grob, dann nur bei Bedarf fein. `rooms` erkennt, was für die Figurengröße abgetrennt ist (`lost.sealed`), dort hilft keine Stufe. Den Haken `autoSteps` ändert nur der Nutzer selbst, außer bei „Alles leeren“.
 - `level.lost` ist alles Unerreichbare. Aufzug, Trampolin, Geysir und Windkanal zählen dabei als Weg nach oben (`boosts`).
 - Wandsprung: `collide` merkt sich `p.wall`; dieselbe Seite zählt erst nach der Gegenseite oder dem Boden wieder. `shafts` rechnet ihn in `lost` ein. Ergänzte Stufen und der Computergegner kennen ihn nicht.
 - In der Panzerschlacht spielen Elemente nicht mit (`withMachines = false`).
