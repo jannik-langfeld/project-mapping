@@ -3,10 +3,11 @@ import type { Brawl } from './brawl';
 import type { Climb } from './climb';
 import { drawPlayer } from './draw';
 import { onPanel, type PanelId, type Panels } from './hud';
+import { showValue } from './stats';
 import { chip, fade, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from './style';
 import type { Tanks } from './tanks';
 import { VIRTUAL_HEIGHT } from '../model';
-import { GAME_NAMES } from '../net/protocol';
+import { GAME_NAMES, GAME_STATS, type Board } from '../net/protocol';
 import { drawQr } from '../net/qr';
 
 type Game = Climb | Brawl | Tanks;
@@ -44,7 +45,7 @@ function shine(ctx: Ctx, words: string, x: number, y: number, px: number, color:
   ctx.restore();
 }
 /** Dunkle Tafel mit abgeschrägten Ecken und leuchtender Kante. */
-function board(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, cut = 14): void {
+function frame(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, cut = 14): void {
   const shape = chip(x, y, w, h, cut);
   ctx.fillStyle = 'rgba(7,10,18,.86)';
   ctx.fill(shape);
@@ -102,6 +103,8 @@ export class Screens {
   private big = new Sprite();
   private words = new Map<string, Sprite>();
   private goal = new Sprite();
+  private hallArt = new Sprite();
+  private hallSince = 0;
   private scene = '';
   private since = 0;
   private worth = new Map<string, number>();
@@ -112,8 +115,9 @@ export class Screens {
   }
 
   /** Vor den Figuren zeichnen, damit man beim Aufwärmen vor dem QR-Code herumläuft. */
-  lobby(ctx: Ctx, game: Game, panels: Panels, info: LobbyInfo, t: number): void {
+  lobby(ctx: Ctx, game: Game, panels: Panels, info: LobbyInfo, t: number, hall = false): void {
     if (game.phase !== 'lobby') return;
+    if (hall) return;
     this.at(ctx, game, panels, 'qr', () => {
       const names = game.players.map((p) => [p.style, nameOf(p)]);
       this.lobbyArt.draw(ctx, JSON.stringify([info, names, game.id]), 980, 560, (c, k) => this.paintLobby(c, k, game, info));
@@ -133,8 +137,69 @@ export class Screens {
     });
   }
 
+  private drawHall(ctx: Ctx, board: Board, t: number): void {
+    const age = t - this.hallSince;
+    const k = ease(age * 2.5);
+    ctx.globalAlpha = k;
+    ctx.translate(0, (1 - k) * 50);
+    this.hallArt.draw(ctx, JSON.stringify(board), 1180, 760, (c, scale) => this.paintHall(c, scale, board));
+    // Ein Lichtstreif läuft über den Rand, mehr bewegt sich nicht.
+    const run = (t * 0.22) % 1;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 5;
+    const x = -530 + run * 960;
+    ctx.stroke(poly([x, -360, x + 90, -360], false));
+    ctx.stroke(poly([-x, 360, -x - 90, 360], false));
+  }
+
+  private paintHall(c: Ctx, k: number, board: Board): void {
+    frame(c, -570, -360, 1140, 720, STYLE.gold, 34);
+    shine(c, 'BESTENLISTE', 0, -300, 66, STYLE.gold, k);
+    if (!board.all.length) return say(c, 'Noch keine Runde zu Ende gespielt', 0, 0, 40, SOFT);
+    // Treppchen: Zweiter links, Erster in der Mitte, Dritter rechts.
+    ([[1, -470, 120], [0, -290, 180], [2, -110, 80]] as const).forEach(([i, x, h]) => {
+      const row = board.all[i];
+      const { color } = PLAYER_STYLES[row?.style ?? 0];
+      const top = 300 - h;
+      const tone = row ? color : '#46536e';
+      const block = chip(x - 82, top, 164, h, 12);
+      const g = c.createLinearGradient(0, top, 0, 300);
+      g.addColorStop(0, fade(tone, 0.55));
+      g.addColorStop(1, fade(tone, 0.08));
+      c.fillStyle = g;
+      c.fill(block);
+      neon(c, block, tone, 2.5);
+      shine(c, String(i + 1), x, top + h / 2 + 4, 40 + h * 0.2, i === 0 ? STYLE.gold : tone, k);
+      if (!row) return;
+      const size = i === 0 ? 3 : 2.4;
+      drawPlayer(c, { style: row.style, x, y: top - 25 * size, vx: 0, vy: 1100, dir: 1, stunned: 0, ground: {} } as unknown as Player, size, 0.4);
+      const head = top - 25 * size - 34 * size;
+      say(c, row.name, x, head - 44, fit(c, row.name, 32, 172), color);
+      say(c, `${row.score} Punkte`, x, head - 15, 21, SOFT);
+    });
+    c.save();
+    c.translate(275, 0);
+    say(c, 'REKORDE', -255, -232, 26, STYLE.gold, 'left');
+    board.records.slice(0, 7).forEach((r, i) => {
+      const def = GAME_STATS[r.game].find((d) => d.key === r.key)!;
+      const { color } = PLAYER_STYLES[r.style];
+      const y = -206 + i * 74;
+      const slot = chip(-260, y, 520, 64, 10);
+      c.fillStyle = fade(color, 0.12);
+      c.fill(slot);
+      c.strokeStyle = fade(color, 0.6);
+      c.lineWidth = 2;
+      c.stroke(slot);
+      const words = `${GAME_NAMES[r.game]} · ${def.record}`;
+      say(c, words, -242, y + 18, fit(c, words, 19, 370), SOFT, 'left');
+      say(c, r.name, -242, y + 45, fit(c, r.name, 27, 340), color, 'left');
+      say(c, showValue(def, r.value), 242, y + 33, 34, '#fff', 'right');
+    });
+    c.restore();
+  }
+
   private paintLobby(c: Ctx, k: number, game: Game, info: LobbyInfo): void {
-    board(c, -470, -250, 940, 500, CYAN, 30);
+    frame(c, -470, -250, 940, 500, CYAN, 30);
     c.fillStyle = fade(CYAN, 0.1);
     for (let i = 0; i < 9; i++) c.fill(poly([-440 + i * 26, 226, -428 + i * 26, 226, -436 + i * 26, 238, -448 + i * 26, 238]));
     if (info.ready) drawQr(c, info.url, -420, -165, 330);
@@ -167,7 +232,7 @@ export class Screens {
   }
 
   /** Nach der Welt zeichnen. */
-  over(ctx: Ctx, game: Game, panels: Panels, t: number): void {
+  over(ctx: Ctx, game: Game, panels: Panels, t: number, hall?: Board): void {
     const scene = game.paused ? 'pause' : game.phase;
     if (scene !== this.scene) {
       // Nach einer Pause kommt kein zweites „Los“.
@@ -175,8 +240,11 @@ export class Screens {
       this.scene = scene;
     }
     const age = t - this.since;
+    if (!hall) this.hallSince = t;
     if (game.phase === 'lobby') {
       this.worth.clear();
+      // Die Bestenliste steht an der Stelle des QR-Codes, aber vor Figuren und Kisten, damit man sie lesen kann.
+      if (hall) this.at(ctx, game, panels, 'qr', () => this.drawHall(ctx, hall, t));
       // Die leuchtenden Wörter schon beim Aufwärmen vorzeichnen, eines je Bild; auf einmal würde der Start stocken.
       const next = WORDS.find(([words]) => !this.words.has(words));
       if (next) this.at(ctx, game, panels, 'message', () => this.pop(ctx, next[0], next[1], 1, 0));
@@ -222,7 +290,7 @@ export class Screens {
         const x = x0 + i * gap;
         const gone = game.id !== 'climb' && p.n <= 0;
         c.globalAlpha = gone ? 0.45 : 1;
-        board(c, x - w / 2, -40, w, 80, p.on ? '#ffffff' : p.color, 12);
+        frame(c, x - w / 2, -40, w, 80, p.on ? '#ffffff' : p.color, 12);
         c.fillStyle = p.color;
         c.fill(poly([x - w / 2 + 16, -40, x - w / 2 + 70, -40, x - w / 2 + 62, -34, x - w / 2 + 22, -34]));
         say(c, p.name, x, -16, fit(c, p.name, 24, w - 30), p.color);
@@ -260,7 +328,7 @@ export class Screens {
     ctx.translate(0, 12);
     const wind = Math.round(game.wind / 36);
     this.turnArt.draw(ctx, JSON.stringify([nameOf(active), color, left, wind]), 500, 130, (c) => {
-      board(c, -230, -50, 460, 92, color, 16);
+      frame(c, -230, -50, 460, 92, color, 16);
       const words = `${nameOf(active)} ist dran`;
       say(c, words, -205, -18, fit(c, words, 32, 330), color, 'left');
       say(c, String(left), 200, -16, 40, left <= 5 ? STYLE.danger : '#fff', 'right');
@@ -305,7 +373,7 @@ export class Screens {
     ctx.translate(0, 196);
     const goal = game.id === 'climb' ? `Hol dir ${game.level.rules.stars} Sterne` : 'Der Letzte gewinnt';
     this.goal.draw(ctx, goal, 760, 90, (c) => {
-      board(c, -340, -34, 680, 68, CYAN, 16);
+      frame(c, -340, -34, 680, 68, CYAN, 16);
       say(c, goal, 0, 2, fit(c, goal, 40, 620));
     });
   }
@@ -315,7 +383,7 @@ export class Screens {
     ctx.globalAlpha = k;
     ctx.translate(0, (1 - k) * 40);
     this.big.draw(ctx, 'pause', 900, 400, (c, scale) => {
-      board(c, -400, -150, 800, 300, CYAN, 34);
+      frame(c, -400, -150, 800, 300, CYAN, 34);
       shine(c, 'PAUSE', 70, -25, 150, CYAN, scale);
       say(c, 'Weiter am Handy oder am Laptop', 0, 95, 34, SOFT);
     });
@@ -342,7 +410,7 @@ export class Screens {
     ctx.translate((1 - k) * -260, 90);
     const name = nameOf(winner);
     this.big.draw(ctx, `win${name}${color}`, 1080, 290, (c, scale) => {
-      board(c, -500, -90, 1000, 190, color, 34);
+      frame(c, -500, -90, 1000, 190, color, 34);
       shine(c, name, 0, -20, fit(c, name, 118, 880), color, scale);
       say(c, 'GEWINNT', 0, 66, 40, color);
       for (const s of [-1, 1]) plate(c, poly([s * 150, 56, s * 440, 56, s * 430, 76, s * 160, 76]), 56, 76, color);

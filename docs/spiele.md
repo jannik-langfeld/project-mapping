@@ -22,12 +22,14 @@ Tafeln in `screens.ts` sind vorgezeichnete Bilder (`Sprite`), die nur bei neuem 
 
 ## Statistik
 
-Eine Person ist ihr Name, ohne Groß- und Kleinschreibung. Gleichzeitig gleiche Namen bekommen eine Nummer, die sich das Handy merkt. `GameSession` sammelt je Runde und schreibt erst beim Sieg, abgebrochene Runden zählen nicht. Allein ohne Gegner zählen nur die Punkte. Punkte sind Sterne (`star`) oder Abschüsse (`kill`); ein Abschuss gehört dem, der in den letzten vier Sekunden zuletzt getroffen hat.
+Eine Person ist ihr Name, ohne Groß- und Kleinschreibung. Gleichzeitig gleiche Namen bekommen eine Nummer, die sich das Handy merkt. `GameSession` sammelt je Runde und schreibt erst beim Sieg, abgebrochene Runden zählen nicht. Allein ohne Gegner zählen nur die Punkte. Ein Abschuss gehört dem, der in den letzten vier Sekunden zuletzt getroffen hat.
+
+Spiele melden ihre Werte mit `Arena.mark(p, key)`. Welche zählen, wie (Summe, beste Runde, kleinster Wert) und unter welcher Überschrift, steht nur in `GAME_STATS` (`protocol.ts`). Speichern, Rangliste je Spiel, Gesamtliste und Rekorde am Handy (`net/hall.ts`) und auf der Wand (`Screens.drawHall`) entstehen daraus. Ranglistenpunkte über alle Spiele vergibt `scoreOf`: 1 fürs Mitspielen, bei Sieg 2 je menschlichem Gegner dazu, gegen den Computer 1 nur für den Sieg. Gemeinsame Spiele (`Arena.coop`) geben 1, bei Erfolg 3.
 
 ## Neues Spiel
 
 1. Klasse von `Arena` ableiten: `id`, `create`, `prepare`, `tick`, `burn`, `harm`, nach Bedarf `fire`, `pressed`, `steering`, `carried`, `reset`.
-2. In `protocol.ts` `GAME_IDS` und `GAME_NAMES`, in `session.ts` `create`, `progress`, `tellPhones` (Beschriftung am Handy) und `draw`.
+2. In `protocol.ts` `GAME_IDS`, `GAME_NAMES` und `GAME_STATS`, in `net/art.ts` ein Symbol, in `session.ts` `create`, `progress`, `tellPhones` (Beschriftung am Handy) und `draw`.
 3. In `editor.ts` in `GAMES` eintragen, Zeichnen in `draw.ts`.
 4. Regeln in `test/game.test.ts` prüfen (`random` lässt sich festlegen), Ablauf in `test/e2e/run.mjs`.
 

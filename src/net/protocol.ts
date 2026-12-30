@@ -27,7 +27,9 @@ export interface PhoneInput {
 export interface PhonePing { t: 'ping'; at: number }
 /** Steuerung der Runde vom Menü am Handy aus. Jeder Mitspieler darf das. */
 export type RoundAction = 'start' | 'pause' | 'resume' | 'end';
-export type PhoneAction = { t: RoundAction } | { t: 'game'; id: GameId } | { t: 'name'; name: string } | { t: 'stats' };
+export type PhoneAction = { t: RoundAction } | { t: 'game'; id: GameId } | { t: 'name'; name: string } | { t: 'stats' }
+  /** Bestenliste für eine Weile auf der Wand zeigen. */
+  | { t: 'hall' };
 /** Handy-Scan: Streifenmuster anfordern (-1 beendet), Umriss auf der Wand zeigen, Fläche übernehmen. */
 export type FromScan = { t: 'pattern'; n: number } | { t: 'outline'; p: Vec2[] | null } | { t: 'surface'; p: Vec2[] };
 export type FromPhone = PhoneInput | PhonePing | PhoneAction | FromScan;
@@ -36,7 +38,7 @@ export type ToPhone =
   | { t: 'pong'; at: number }
   /** `person` ist der vergebene Name, bei Doppelten mit Nummer; das Handy merkt ihn sich. */
   | { t: 'you'; name: string; person: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean; paused: boolean; game: GameId }
-  | { t: 'stats'; rows: StatsRow[] }
+  | { t: 'stats'; board: Board }
   /** Dieselbe Person spielt in einem anderen Tab weiter. */
   | { t: 'replaced' }
   | { t: 'full' }
@@ -54,9 +56,39 @@ export type Phase = 'lobby' | 'countdown' | 'play' | 'won';
 export const GAME_IDS = ['climb', 'brawl', 'tanks'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 export const GAME_NAMES: Record<GameId, string> = { climb: 'Regalklettern', brawl: 'Möbelkrieg', tanks: 'Panzerschlacht' };
-/** `points` sind Sterne beim Klettern, sonst Abschüsse. */
-export interface Tally { rounds: number; wins: number; points: number }
-export interface StatsRow { rank: number; name: string; me: boolean; games: Record<GameId, Tally> }
+
+/** Ein Wert, den ein Spiel je Runde mit `Arena.mark` meldet und der in Rangliste und Rekorden auftaucht. */
+export interface StatDef {
+  key: string;
+  /** Überschrift beim Rekord. */
+  record: string;
+  /** Kurze Spaltenüberschrift; ohne sie erscheint der Wert nur als Rekord. */
+  column?: string;
+  /** Über alle Runden zusammenzählen oder die beste Runde behalten; bei `min` ist weniger besser. */
+  mode: 'sum' | 'max' | 'min';
+  /** Gemeldeter Wert, falls er anders heißt als `key`. */
+  from?: string;
+  unit?: string;
+}
+/** Neues Spiel: hier seine Werte eintragen, im Spiel mit `mark` melden. Speichern, Ranglisten und Rekorde entstehen daraus von selbst. */
+export const GAME_STATS: Record<GameId, StatDef[]> = {
+  climb: [
+    { key: 'stars', record: 'Meiste Sterne', column: 'Sterne', mode: 'sum' },
+    { key: 'pace', record: 'Schnellster Sieg, je Stern', mode: 'min', unit: 's' },
+  ],
+  brawl: [
+    { key: 'kills', record: 'Meiste Kills', column: 'Kills', mode: 'sum' },
+    { key: 'best', from: 'kills', record: 'Meiste Kills in einer Runde', column: 'Rekord', mode: 'max' },
+  ],
+  tanks: [
+    { key: 'kills', record: 'Meiste Panzer zerstört', column: 'Kills', mode: 'sum' },
+    { key: 'direct', record: 'Meiste Volltreffer', column: 'Volltreffer', mode: 'sum' },
+  ],
+};
+export interface BoardRow { rank: number; name: string; me: boolean; style: number; score: number; rounds: number; wins: number; values: Record<string, number> }
+export interface BoardRecord { game: GameId; key: string; name: string; style: number; value: number }
+/** Bestenliste: gesamt, je Spiel und die Rekorde. */
+export interface Board { all: BoardRow[]; games: Record<GameId, BoardRow[]>; records: BoardRecord[] }
 
 export const NAME_LENGTH = 14;
 /** Name ohne Steuerzeichen und doppelte Leerzeichen, höchstens NAME_LENGTH Zeichen; leer, wenn nichts übrig bleibt. */
@@ -95,7 +127,7 @@ export function readPhone(raw: unknown): FromPhone | null {
     return null;
   }
   if (!m || typeof m !== 'object') return null;
-  if (m.t === 'start' || m.t === 'pause' || m.t === 'resume' || m.t === 'end' || m.t === 'stats') return { t: m.t };
+  if (m.t === 'start' || m.t === 'pause' || m.t === 'resume' || m.t === 'end' || m.t === 'stats' || m.t === 'hall') return { t: m.t };
   if (m.t === 'game') {
     const id = GAME_IDS.find((g) => g === m.id);
     return id ? { t: 'game', id } : null;

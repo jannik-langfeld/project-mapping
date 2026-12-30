@@ -45,9 +45,11 @@ Steht der Beamer anders, muss neu gescannt werden.
 
 Der Controller läuft im Vollbild. Nur auf dem iPhone geht das im Browser nicht.
 
-Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Statistik zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. In Möbelkrieg und Panzerschlacht wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
+Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Bestenliste zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. In Möbelkrieg und Panzerschlacht wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
 
 Die Statistik gehört zum Namen und liegt im Browser des Laptops. Wer wieder mit demselben Namen spielt, zählt weiter, auch mit einem anderen Handy. Abgebrochene Runden zählen nicht.
+
+Die **Bestenliste** zeigt die Besten über alle Spiele, eine Rangliste je Spiel und die Rekorde. „An der Wand zeigen“ bringt sie zwischen den Runden auf den Beamer. Punkte: 1 fürs Mitspielen, bei Sieg 2 je Gegner dazu, gegen den Computer 1 nur für den Sieg.
 
 ### Level bauen
 

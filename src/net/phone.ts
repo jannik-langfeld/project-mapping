@@ -97,7 +97,7 @@ export function startPhone(code: string): void {
       // Das iPhone kann im Browser nicht vibrieren, dort blitzt der Rand auf.
       flash.animate({ opacity: [1, 0] }, 120 + m.ms);
     } else if (m.t === 'stats') {
-      menu.stats(m.rows);
+      menu.stats(m.board);
     } else if (m.t === 'replaced') {
       full = true;
       start.hidden = true;
