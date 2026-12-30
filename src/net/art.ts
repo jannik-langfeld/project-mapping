@@ -16,6 +16,7 @@ const ICONS = {
   jump: 'M5 13l7-7 7 7M5 20l7-7 7 7',
   climb: 'M12 2l3 7 7 .6-5.4 4.6L18.300 21 12 17.200 5.700 21l1.700-6.800L2 9.600 9 9z',
   brawl: 'M2 9h15l5 2v2h-9l-2 3H8l-1 4H3l2-7H2zM20 4v3',
+  wave: 'M12 3l6 4v6c0 4-3 6.500-6 8-3-1.500-6-4-6-8V7zM12 8v5M9.500 10.500h5M1 20c2-2 3 0 5 0M18 20c2 0 3-2 5 0',
   tanks: 'M3 14h18l-2 5H5zM8 14l1-4h6l1 4M14 10l7-4',
 };
 export type IconName = keyof typeof ICONS;

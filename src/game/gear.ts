@@ -1,5 +1,6 @@
 import { POWERS, type Bolt, type Machine } from './machines';
 import { FIGURE_RADIUS, LIFT_WIDTH } from './level';
+import { drawReactor } from './wave-draw';
 import { chip, embers, fade, flame, glow, lamp, lightning, neon, ngon, plate, poly, ring, smoke, STYLE, TAU, type Ctx } from './style';
 
 const sign = (ctx: Ctx, words: string, y: number, px: number, color: string): void => {
@@ -175,6 +176,9 @@ export function drawMachine(ctx: Ctx, m: Machine, size: number, t: number): void
       break;
     case 'powers':
       pedestal(ctx, t, POWERS[m.power].color, POWERS[m.power].icon, m.wait <= 0);
+      break;
+    case 'reactor':
+      drawReactor(ctx, 0, 0, 1, 1, 0, t);
       break;
     case 'start': {
       const beam = ctx.createLinearGradient(0, 0, 0, -90);

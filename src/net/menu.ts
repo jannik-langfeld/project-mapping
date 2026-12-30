@@ -1,7 +1,8 @@
 import { el } from '../dom';
 import { PLAYER_STYLES } from '../game/arena';
 import { backdrop, icon, paintSoldier, soldier, type IconName } from './art';
-import { GAME_IDS, GAME_NAMES, NAME_LENGTH, type ControllerId, type PhoneAction, type StatsRow, type ToPhone } from './protocol';
+import { createHall, staggered } from './hall';
+import { GAME_IDS, GAME_NAMES, NAME_LENGTH, type Board, type ControllerId, type PhoneAction, type ToPhone } from './protocol';
 
 type State = Extract<ToPhone, { t: 'you' }>;
 export interface MenuActions {
@@ -17,7 +18,7 @@ export interface Menu {
   toggle(): void;
   close(): void;
   update(m: State): void;
-  stats(rows: StatsRow[]): void;
+  stats(board: Board): void;
 }
 
 const CONTROLLERS: { id: ControllerId; name: string; text: string }[] = [
@@ -49,12 +50,6 @@ export function createMenu(actions: MenuActions): Menu {
 
   const item = (symbol: IconName, text: string, run: () => void, className = '', disabled = false): HTMLButtonElement =>
     el('button', { onclick: run, className: `tile ${className}`, disabled }, icon(symbol), el('span', { textContent: text }));
-  /** Kacheln kommen kurz nacheinander herein. */
-  const grid = (className: string, items: HTMLElement[]): HTMLElement => {
-    items.forEach((node, i) => node.style.setProperty('--i', String(i)));
-    return el('div', { className }, ...items);
-  };
-
   const main = (): HTMLElement => {
     const phase = state?.phase ?? 'lobby';
     const send = (t: 'start' | 'pause' | 'resume' | 'end') => (): void => { actions.act({ t }); close(); };
@@ -68,25 +63,25 @@ export function createMenu(actions: MenuActions): Menu {
     const first = phase === 'lobby' ? item('play', 'Runde starten', send('start'), 'go')
       : state?.paused ? item('play', 'Weiter', send('resume'), 'go')
       : item('pause', 'Pause', () => actions.act({ t: 'pause' }), 'go', phase === 'won');
-    return grid('grid', [first, end,
-      item('stats', 'Statistik', () => show('stats')),
+    return staggered('grid', [first, end,
+      item('stats', 'Bestenliste', () => show('stats')),
       item('game', 'Spiel wechseln', () => show('games'), '', phase !== 'lobby'),
       ...(state?.pad === 'shoot' ? [item('pad', `Steuerung ${actions.controller()}`, () => show('controllers'))] : []),
       item('name', 'Name ändern', () => { close(); actions.rename(); })]);
   };
 
-  const controllers = (): HTMLElement => grid('grid cards', CONTROLLERS.map((c) => el('button', {
+  const controllers = (): HTMLElement => staggered('grid cards', CONTROLLERS.map((c) => el('button', {
     className: `tile ${c.id === actions.controller() ? 'on' : ''}`,
     onclick: () => { close(); actions.useController(c.id); },
   }, el('b', { textContent: String(c.id) }), el('strong', { textContent: c.name }), el('small', { textContent: c.text }))));
 
-  const games = (): HTMLElement => grid('grid cards', GAME_IDS.map((id) =>
+  const games = (): HTMLElement => staggered('grid cards', GAME_IDS.map((id) =>
     item(id, GAME_NAMES[id], () => { actions.act({ t: 'game', id }); close(); }, id === state?.game ? 'on' : '')));
 
   function show(next: typeof view): void {
     view = next;
     back.hidden = view === 'main';
-    title.textContent = { main: 'Menü', controllers: 'Steuerung', games: 'Spiel wechseln', stats: 'Statistik' }[view];
+    title.textContent = { main: 'Menü', controllers: 'Steuerung', games: 'Spiel wechseln', stats: 'Bestenliste' }[view];
     node.classList.toggle('wide', view !== 'main');
     if (view === 'stats') {
       body.replaceChildren(el('p', { textContent: 'Wird geladen …' }));
@@ -121,28 +116,11 @@ export function createMenu(actions: MenuActions): Menu {
       if (before && ((before.paused && !m.paused) || (before.phase === 'lobby' && m.phase === 'countdown'))) close();
       else if (view === 'main' || view === 'games') show('main');
     },
-    stats(rows) {
+    stats(board) {
       if (view !== 'stats') return;
       loaded = true;
-      if (!rows.length) return body.replaceChildren(el('p', { textContent: 'Noch keine Runde zu Ende gespielt.' }));
-      const sum = (r: StatsRow, key: 'rounds' | 'wins'): number => GAME_IDS.reduce((n, id) => n + r.games[id][key], 0);
-      const cell = (text: string | number): HTMLElement => el('span', { textContent: String(text) });
-      const best = Math.max(1, ...rows.map((r) => sum(r, 'wins')));
-      const bar = (k: number): HTMLElement => {
-        const node = el('i', { className: 'gain' });
-        node.style.setProperty('--k', String(k));
-        return node;
-      };
-      const table = grid('ranking', rows.map((r) => el('div', { className: `row ${r.me ? 'me' : ''} ${r.rank === 1 ? 'first' : ''}` },
-        el('b', { textContent: String(r.rank) }), el('strong', { textContent: r.name }),
-        cell(sum(r, 'wins')), cell(sum(r, 'rounds')), cell(r.games.climb.points), cell(r.games.brawl.points + r.games.tanks.points), bar(sum(r, 'wins') / best))));
-      table.prepend(el('div', { className: 'row heads' }, el('b'), el('strong', { textContent: 'Name' }), ...['Siege', 'Runden', 'Sterne', 'Kills'].map(cell)));
-      const me = rows.find((r) => r.me);
-      body.replaceChildren(table, ...(me ? [el('h3', { textContent: 'Deine Spiele' }), grid('mine', GAME_IDS.map((id) => {
-        const g = me.games[id];
-        return el('div', { className: 'card' }, icon(id), el('strong', { textContent: GAME_NAMES[id] }),
-          el('span', { textContent: g.rounds ? `${g.wins} von ${g.rounds} gewonnen` : 'noch nicht gespielt' }), bar(g.rounds ? g.wins / g.rounds : 0));
-      }))] : []));
+      // Während der Runde bleibt die Wand frei fürs Spiel.
+      body.replaceChildren(...createHall(board, state?.phase === 'lobby' ? () => { actions.act({ t: 'hall' }); close(); } : null));
     },
   };
 }

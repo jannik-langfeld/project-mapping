@@ -10,6 +10,11 @@
 | `game/climb.ts` | Regalklettern: fünf Sterne gewinnen |
 | `game/brawl.ts` | Möbelkrieg: 3 Leben, je 100 Energie, 6 Waffen (`WEAPONS`), Kisten, Computergegner |
 | `game/tanks.ts` | Panzerschlacht: reihum, 4 Leben, 4 Geschosse (`SHELLS`), Wind, 30 Sekunden je Zug |
+| `game/wave.ts` | Welle: gemeinsam gegen Maschinen, Bauzeit und Kampf im Wechsel (`stage`), Laden, Fallen, Bosse |
+| `game/foes.ts` | Gegner und Zusammenstellung der Wellen, alle Zahlen zur Schwierigkeit |
+| `game/goods.ts` | Waffen, Fallen und Preise, auch für den Laden am Handy (`net/shop.ts`) |
+| `game/paths.ts` | Wege der Gegner über Möbel (`hop`) und durch die Luft, einmal je Level berechnet |
+| `game/wave-draw.ts`, `game/wave-hud.ts` | Aussehen und Anzeigen von Welle |
 | `game/draw.ts` | Zeichnet alles auf ein 2D-Canvas über den Animationen |
 
 ## Ablauf
@@ -22,7 +27,9 @@ Tafeln in `screens.ts` sind vorgezeichnete Bilder (`Sprite`), die nur bei neuem 
 
 ## Statistik
 
-Eine Person ist ihr Name, ohne Groß- und Kleinschreibung. Gleichzeitig gleiche Namen bekommen eine Nummer, die sich das Handy merkt. `GameSession` sammelt je Runde und schreibt erst beim Sieg, abgebrochene Runden zählen nicht. Allein ohne Gegner zählen nur die Punkte. Punkte sind Sterne (`star`) oder Abschüsse (`kill`); ein Abschuss gehört dem, der in den letzten vier Sekunden zuletzt getroffen hat.
+Eine Person ist ihr Name, ohne Groß- und Kleinschreibung. Gleichzeitig gleiche Namen bekommen eine Nummer, die sich das Handy merkt. `GameSession` sammelt je Runde und schreibt erst beim Sieg, abgebrochene Runden zählen nicht. Allein ohne Gegner zählen nur die Punkte. Ein Abschuss gehört dem, der in den letzten vier Sekunden zuletzt getroffen hat.
+
+Spiele melden ihre Werte mit `Arena.mark(p, key)`. Welche zählen, wie (Summe, beste Runde, kleinster Wert) und unter welcher Überschrift, steht nur in `GAME_STATS` (`protocol.ts`). Speichern, Rangliste je Spiel, Gesamtliste und Rekorde am Handy (`net/hall.ts`) und auf der Wand (`Screens.drawHall`) entstehen daraus. Ranglistenpunkte über alle Spiele vergibt `scoreOf`: 1 fürs Mitspielen, bei Sieg 2 je menschlichem Gegner dazu, gegen den Computer 1 nur für den Sieg. Gemeinsame Spiele (`Arena.coop`) geben 1, bei Erfolg 3.
 
 ## Ruckelfrei
 
@@ -34,10 +41,20 @@ Ein flüssiges Spiel geht vor Aussehen. Engpass ist die Grafik, nicht die Spiell
 - `pace.ts` zeichnet gröber, wenn trotzdem Bilder fehlen. Die Bildrate steht oben im Bedienfenster.
 - Der Takt kommt aus `requestAnimationFrame`, nicht aus `performance.now()`.
 
+## Welle
+
+- Je Welle zählt ein Budget (`planWave`), jeder Gegner kostet davon. Mehr Spieler heißt mehr Gegner (`crowd`), dafür gibt jeder Abschuss weniger Schrott. Alle bekommen dasselbe.
+- Läufer rechnen keine Physik: Sie laufen zum Absprung aus `Paths` und fliegen im Bogen. Neue Gegner nutzen `runWalker` oder `glide`.
+- Gegner sind vorgemalte Bilder (`image`), je Schritt eines. Die Lobby malt sie vor. `npm run e2e -- schwarm` misst eine volle Welle.
+- Verloren ist nur, wenn der Reaktor leer ist. Liegen alle am Boden, holt er sie für ein Viertel seiner Energie zurück.
+- Zieht sich eine Welle hin (`late`), stürmen die letzten Gegner los, damit keine Runde hängen bleibt.
+- Der Reaktor steht auf dem Boden in der Mitte oder auf dem Element `reactor`.
+- Figuren mit eigenen Fähigkeiten: Startwerte stehen in `create` und `prepare`, Energie in `maxHp`.
+
 ## Neues Spiel
 
 1. Klasse von `Arena` ableiten: `id`, `create`, `prepare`, `tick`, `burn`, `harm`, nach Bedarf `fire`, `pressed`, `steering`, `carried`, `reset`.
-2. In `protocol.ts` `GAME_IDS` und `GAME_NAMES`, in `session.ts` `create`, `progress`, `tellPhones` (Beschriftung am Handy) und `draw`.
+2. In `protocol.ts` `GAME_IDS`, `GAME_NAMES` und `GAME_STATS`, in `net/art.ts` ein Symbol, in `session.ts` `create`, `progress`, `tellPhones` (Beschriftung am Handy) und `draw`.
 3. In `editor.ts` in `GAMES` eintragen, Zeichnen in `draw.ts`.
 4. Regeln in `test/game.test.ts` prüfen (`random` lässt sich festlegen), Ablauf in `test/e2e/run.mjs`.
 

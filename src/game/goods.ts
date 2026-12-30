@@ -29,10 +29,10 @@ const trap = (id: TrapId, price: number, text: string): Good => ({ id, shelf: 't
 export const GOODS: Good[] = [
   gun('rifle', 350, 'Schnelles Dauerfeuer'),
   gun('scatter', 400, 'Stark aus der Nähe'),
-  gun('lance', 700, 'Durchbohrt alle in einer Linie'),
+  gun('lance', 700, 'Durchbohrt ganze Reihen'),
   gun('launcher', 850, 'Großer Knall mit Umkreis'),
-  gun('arc', 1000, 'Springt von Gegner zu Gegner'),
-  trap('mine', 60, 'Explodiert beim ersten Gegner'),
+  gun('arc', 1000, 'Springt zwischen Gegnern'),
+  trap('mine', 60, 'Knallt beim ersten Gegner'),
   trap('frost', 140, 'Bremst alles im Umkreis'),
   trap('zap', 150, 'Grillt, was darüberläuft'),
   trap('turret', 320, 'Schießt von allein'),

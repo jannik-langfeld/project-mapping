@@ -3,7 +3,7 @@ import { FIGURE_RADIUS, hop, isClear, yAt, type Level } from './level';
 
 /** Weg eines Bretts zum Ziel: hinlaufen bis `from`, dann auf Brett `next` springen und bei `to` landen. */
 export interface Step { next: number; from: number; to: number }
-const CELL = 48;
+const CELL = 32;
 
 /**
  * Wege aller Gegner zu einem Ziel, einmal je Level berechnet. Im Spiel wird nur noch nachgeschlagen,
@@ -54,7 +54,8 @@ export class Paths {
 
   private fly(goal: Vec2): void {
     const n = this.cols * this.rows;
-    const r = FIGURE_RADIUS * 0.8 * this.size;
+    // Frei ist ein Feld nur, wenn auch seine Ecken frei sind.
+    const r = Math.max(CELL * 0.71, FIGURE_RADIUS * 0.8 * this.size);
     this.open = Array.from({ length: n }, (_, i) => isClear(this.level.solids, ((i % this.cols) + 0.5) * CELL, (Math.floor(i / this.cols) + 0.5) * CELL, r));
     this.flow = Array<number>(n).fill(Infinity);
     const start = this.nearest(goal, (i) => this.open[i]);

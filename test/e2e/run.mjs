@@ -136,25 +136,45 @@ const scenarios = {
     await until(async () => !(await one.bar()).includes('Pause') && one.page.locator('.sheet').isHidden(), 'weiter');
     await menu(one, 'Runde beenden', 'Wirklich beenden');
     await until(async () => (await two.bar()).includes('Aufwärmen'), 'Runde beendet');
-    await menu(one, 'Statistik');
+    await menu(one, 'Bestenliste');
     await until(async () => (await one.page.textContent('.sheet')).includes('Noch keine Runde'), 'abgebrochene Runde zählt nicht');
     await one.page.click('.sheet .close');
 
     // Eine gespielte Vergangenheit unterschieben: Sie muss nach dem Neuladen zum Namen gehören.
     await r.beamer.evaluate(() => {
-      const g = (rounds, wins, points) => ({ rounds, wins, points });
+      const g = (score, rounds, wins, values) => ({ score, rounds, wins, values });
       localStorage['project-mapping-stats'] = JSON.stringify([
-        { name: 'PATRICK', seen: 1, games: { climb: g(4, 3, 17), brawl: g(6, 2, 11), tanks: g(1, 0, 0) } },
-        { name: 'Lena', seen: 1, games: { climb: g(5, 1, 12), brawl: g(3, 3, 8), tanks: g(2, 2, 3) } },
+        { name: 'PATRICK', seen: 1, style: 0, games: { climb: g(14, 4, 3, { stars: 17, pace: 2.4 }), brawl: g(10, 6, 2, { kills: 11, best: 4 }), tanks: g(1, 1, 0, { kills: 1 }) } },
+        { name: 'Lena', seen: 1, style: 2, games: { climb: g(7, 5, 1, { stars: 12, pace: 3.1 }), brawl: g(15, 3, 3, { kills: 8, best: 5 }), tanks: g(8, 2, 2, { kills: 3, direct: 2 }) } },
+        { name: 'Jonas', seen: 1, style: 3, games: { climb: g(9, 5, 2, { stars: 14, pace: 2.9 }), brawl: g(6, 4, 1, { kills: 6, best: 2 }), tanks: g(0, 0, 0, {}) } },
+        { name: 'Mia', seen: 1, style: 1, games: { climb: g(3, 3, 0, { stars: 6 }), brawl: g(4, 2, 1, { kills: 3, best: 3 }), tanks: g(3, 1, 1, { kills: 1, direct: 1 }) } },
       ]);
     });
     await r.beamer.reload();
     await until(async () => (await r.players()).length === 2, 'Handys wieder da', 20000);
-    await menu(one, 'Statistik');
+    await menu(one, 'Bestenliste');
     await until(async () => (await one.page.locator('.sheet .me').count()) === 1, 'eigene Statistik');
-    assert.equal(await one.page.textContent('.sheet .me'), '2PATRICK5111711');
-    await one.page.waitForTimeout(1200);
-    await one.shot('menue-statistik');
+    assert.equal(await one.page.textContent('.sheet .me'), '2PATRICK25511', 'Rang, Punkte, Siege, Runden');
+    assert.equal(await one.page.textContent('.place.p1 strong'), 'Lena');
+    await one.page.waitForTimeout(1300);
+    await one.shot('menue-bestenliste');
+    await one.page.click('.tabs button:has-text("Regalklettern")');
+    assert.equal(await one.page.textContent('.place.p1 strong'), 'PATRICK', 'eigene Rangliste je Spiel');
+    await one.page.waitForTimeout(1300);
+    await one.shot('menue-bestenliste-spiel');
+    await one.page.click('.tabs button:has-text("Gesamt")');
+    await one.page.locator('.records').scrollIntoViewIfNeeded();
+    await one.page.waitForTimeout(400);
+    await one.shot('menue-rekorde');
+    await one.page.click('.sheet .wall');
+    await r.beamer.waitForTimeout(900);
+    await r.shot('menue-bestenliste-wand');
+
+    await until(async () => { await menu(two, 'Spiel wechseln', 'Regalklettern'); return !(await one.page.evaluate(() => document.body.classList.contains('shooter'))); }, 'hochkant');
+    await menu(one, 'Bestenliste');
+    await one.page.waitForSelector('.podium');
+    await one.page.waitForTimeout(1300);
+    await one.shot('menue-bestenliste-hochkant');
     await one.page.click('.sheet .close');
 
     const again = await one.page.context().newPage();
@@ -178,13 +198,84 @@ const scenarios = {
     await r.beamer.waitForTimeout(1200);
     await r.shot('statistik-sieger');
     await p.page.click('.open-menu');
-    await p.page.click('.sheet button:has-text("Statistik")');
+    await p.page.click('.sheet button:has-text("Bestenliste")');
     await until(async () => (await p.page.locator('.sheet .me').count()) === 1, 'eigene Statistik');
-    assert.equal(await p.page.textContent('.sheet .me'), '1Patrick0100', 'eine Runde, kein Sieg');
+    assert.equal(await p.page.textContent('.sheet .me'), '1Patrick001', 'eine Runde, kein Sieg, kein Punkt gegen den Computer');
     await r.close();
   },
 
   /** Allein mit der Laptop-Tastatur gegen den Computer. */
+  async welle(env) {
+    const r = await room(env, 'Welle', { waves: 3, build: 90 });
+    await r.beamer.setViewportSize({ width: 1920, height: 1080 });
+    const [one, two] = [await r.phone(LANDSCAPE, 'Patrick'), await r.phone(PORTRAIT, 'Lena')];
+    await until(async () => (await r.players()).length === 2, 'zwei Mitspieler');
+    await r.beamer.waitForTimeout(2500);
+    await r.shot('welle-lobby');
+    await one.page.click('.bar button:has-text("Runde starten")');
+    for (const p of [one, two]) await p.page.waitForSelector('.shop:not([hidden]):not(.fresh)', { timeout: 15000 });
+    await one.page.waitForTimeout(500);
+    await one.shot('welle-laden');
+    await two.shot('welle-laden-hochkant');
+    await r.shot('welle-bauzeit');
+    assert.ok(await one.page.locator('.good:has-text("Blitzwerfer")').isDisabled(), 'zu teuer');
+    await one.page.click('.good:has-text("Stromfeld")');
+    await until(() => one.page.locator('.shop').isHidden(), 'Laden macht Platz zum Aufstellen');
+    await until(async () => (await one.page.textContent('.pad.shoot')).includes('Aufstellen'), 'Knopf heißt Aufstellen');
+    await one.touch('touchStart', [await one.middle('.pad.shoot')]);
+    await one.touch('touchEnd');
+    await until(async () => (await one.page.textContent('.pad.shoot')).includes('Schießen'), 'Falle steht');
+    await one.page.click('.open-shop');
+    assert.equal(await one.page.textContent('.shop .money'), '50 Schrott');
+    for (const p of [one, two]) {
+      if (await p.page.locator('.shop').isHidden()) await p.page.click('.open-shop');
+      await p.page.click('.shop .ready');
+    }
+    await until(() => two.page.locator('.shop').isHidden(), 'Welle beginnt');
+    await r.beamer.waitForTimeout(700);
+    await r.shot('welle-ansage');
+    const [stick, fire] = [await one.middle('.pad.move'), await one.middle('.pad.shoot')];
+    await one.touch('touchStart', [stick, fire]);
+    await one.touch('touchMove', [one.off(stick, 40, -10), fire]);
+    await r.beamer.waitForTimeout(6000);
+    await r.shot('welle-kampf');
+    await one.touch('touchEnd');
+    await r.close();
+  },
+  async tastatur(env) {
+    const r = await room(env, 'Welle', { build: 90 });
+    await r.beamer.bringToFront();
+    await r.beamer.keyboard.press('ArrowRight');
+    await until(async () => (await r.players()).some((t) => t.includes('Tastatur')), 'Tastatur spielt mit');
+    await r.editor.bringToFront();
+    await r.startRound();
+    await r.beamer.bringToFront();
+    await r.beamer.waitForTimeout(4500);
+    await r.beamer.keyboard.press('6');
+    await r.beamer.waitForTimeout(300);
+    await r.shot('welle-tastatur');
+    await r.beamer.keyboard.press('x');
+    await r.beamer.keyboard.press('r');
+    await r.beamer.waitForTimeout(1500);
+    await r.shot('welle-tastatur-kampf');
+    await r.close();
+  },
+  async schwarm(env) {
+    // Rund dreißig Gegner auf einmal, niemand schießt sie ab: allein laufen lassen und mit `tempo` vergleichen.
+    const r = await room(env, 'Welle', { waves: 20, build: 90, reactor: 2000, threat: 3, damage: 0.2 });
+    await r.beamer.setViewportSize({ width: 1920, height: 1080 });
+    const phones = [];
+    for (let i = 0; i < 4; i++) phones.push(await r.phone(LANDSCAPE));
+    await r.beamer.waitForTimeout(4000);
+    await r.startRound();
+    await phones[0].page.waitForSelector('.shop:not([hidden]):not(.fresh)', { timeout: 15000 });
+    for (const p of phones) await p.page.click('.shop:not(.fresh) .ready');
+    await r.beamer.waitForTimeout(8500);
+    const wall = await measure(r.beamer, 4000);
+    console.log(`  Schwarm Beamer ${JSON.stringify(wall)}`);
+    await r.shot('schwarm');
+    await r.close();
+  },
   async krieg(env) {
     const r = await room(env, 'Möbelkrieg');
     await r.beamer.bringToFront();

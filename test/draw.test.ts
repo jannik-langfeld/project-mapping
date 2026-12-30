@@ -8,7 +8,13 @@ import { buildLevel, snap } from '../src/game/level';
 import { POWERS } from '../src/game/machines';
 import { defaultPanels } from '../src/game/hud';
 import { Screens } from '../src/game/screens';
+import { Stats } from '../src/game/stats';
 import { Tanks } from '../src/game/tanks';
+import { FOES, type FoeKind } from '../src/game/foes';
+import { GUNS, TRAPS, type GunId, type TrapId } from '../src/game/goods';
+import { Wave, type Foe, type Guard } from '../src/game/wave';
+import { drawWave } from '../src/game/wave-draw';
+import { titles, WaveHud } from '../src/game/wave-hud';
 import { createSurface, emptyMap, type RoomMap } from '../src/model';
 
 /** Zeichenfläche, die wie der Browser bei ungültigen Werten abbricht und Sichern und Zurücksetzen mitzählt. */
@@ -45,6 +51,7 @@ beforeAll(() => {
     createElement: () => ({ height: 0, getContext: () => strict().ctx, set width(_: number) { painted++; } }),
   });
   vi.stubGlobal('Path2D', class {
+    moveTo(...a: number[]): void { numbers(a); }
     lineTo(...a: number[]): void { numbers(a); }
     rect(...a: number[]): void { numbers(a); }
     closePath(): void { /* nichts zu prüfen */ }
@@ -115,16 +122,19 @@ it('zeichnet alles, was im Spiel vorkommt, ohne abzubrechen', () => {
 it('zeichnet Lobby, Punkte, Countdown, Pause und Sieger, im Spiel aber nur bei Änderungen neu', () => {
   const { ctx, depth } = strict();
   const panels = defaultPanels();
+  const stats = new Stats({ getItem: () => null, setItem: () => undefined });
+  stats.add('Maximiliane 2', 'climb', { won: true, rivals: 1, contest: true, style: 1, marks: { stars: 5, pace: 2.345 } });
+  const board = stats.board();
   const level = buildLevel(room, A, 1);
-  for (const Kind of [Brawl, Climb, Tanks]) {
+  for (const Kind of [Brawl, Climb, Tanks] as const) {
     const g = new Kind(level, 1);
     const screens = new Screens();
     let t = 0;
     const show = (seconds: number, move = false): void => {
       for (let i = 0; i < seconds * 60; i++) {
         if (move) g.update(1 / 60);
-        screens.lobby(ctx, g, panels, { url: 'https://beispiel.de/#spiel=abcd', ready: t > 0.5, error: '' }, t);
-        screens.over(ctx, g, panels, (t += 1 / 60));
+        screens.lobby(ctx, g, panels, { url: 'https://beispiel.de/#spiel=abcd', ready: t > 0.5, error: '' }, t, t > 0.7);
+        screens.over(ctx, g, panels, (t += 1 / 60), t > 0.7 ? board : undefined);
       }
     };
     g.join('a')!.name = 'Maximiliane 2';
@@ -144,5 +154,58 @@ it('zeichnet Lobby, Punkte, Countdown, Pause und Sieger, im Spiel aber nur bei �
     show(2);
     expect(painted).toBeLessThanOrEqual(1);
   }
+  expect(depth()).toBe(0);
+});
+
+it('zeichnet jede Lage in „Welle“ und malt im Kampf nichts Großes neu', () => {
+  const { ctx, depth } = strict();
+  const panels = defaultPanels();
+  const level = buildLevel({ ...room, rules: { ...room.rules, build: 10 } }, A, 1);
+  const g = new Wave(level, 1);
+  const hud = new WaveHud();
+  const [a, b] = ['a', 'b'].map((id) => g.join(id)!);
+  let t = 0;
+  const show = (seconds: number): void => {
+    for (let i = 0; i < seconds * 30; i++) {
+      g.update(1 / 30);
+      drawWave(ctx, g, (t += 1 / 30));
+      hud.draw(ctx, g, panels, t, g.players[0]);
+    }
+  };
+  show(1);
+  g.start();
+  show(4);
+  expect(g.open).toBe(true);
+  for (const kind of Object.keys(TRAPS) as TrapId[]) g.built.push({ kind, x: 300, y: 900, on: 0, hp: 20, owner: a, wait: 0.25, aim: 2, flash: 0.1 });
+  a.carry = 'turret';
+  show(0.5);
+  g.ready('a');
+  g.ready('b');
+  show(1);
+  expect(g.stage).toBe('fight');
+  const make = (g as unknown as { foe(kind: FoeKind, at: object, on: number): Foe }).foe.bind(g);
+  for (const kind of Object.keys(FOES) as FoeKind[]) for (const rise of [0, 0.4]) g.foes.push({ ...make(kind, { x: 900, y: 700 }, 0), rise });
+  g.foes.at(-1)!.act = { id: 'beam', left: 0.6, aim: { x: 100, y: 900 } };
+  g.hearts.push({ x: 500, y: 300, life: 2 });
+  for (const gun of Object.keys(GUNS) as GunId[]) {
+    Object.assign(a, { gun, carry: null, cooldown: 0, out: false, hp: 90 });
+    g.input('a', { dir: { x: 1, y: 0 }, controller: 2, x: 0, jump: false, jumps: 0, aim: 0, trigger: true, shots: 0 });
+    show(0.4);
+  }
+  Object.assign(b, { out: true, down: 9, help: 0.4 });
+  show(0.3);
+  painted = 0;
+  g.foes.length = 1;
+  const { remaining } = g;
+  for (let i = 0; i < 60; i++) hud.draw(ctx, g, panels, (t += 1 / 60), null);
+  expect(g.remaining).toBe(remaining);
+  expect(painted, 'höchstens Reaktor und Boss je einmal').toBeLessThanOrEqual(2);
+  for (const saved of [true, false]) {
+    Object.assign(g, { phase: 'won', saved });
+    for (let i = 0; i < 5; i++) hud.draw(ctx, g, panels, (t += 0.3), null);
+  }
+  Object.assign(a.run, { kills: 5 });
+  Object.assign(b.run, { helps: 1 });
+  expect(new Set(titles(g.players as Guard[]).values()).size).toBe(2);
   expect(depth()).toBe(0);
 });

@@ -267,7 +267,7 @@ export class Brawl extends Arena<Fighter> {
     // Beim Aufwärmen in der Lobby kostet nichts ein Leben.
     if (this.phase !== 'play') return;
     p.lives--;
-    if (p.hitBy) this.emit('kill', p.hitBy.player);
+    if (p.hitBy) this.mark(p.hitBy.player, 'kills');
     p.hitBy = null;
   }
 

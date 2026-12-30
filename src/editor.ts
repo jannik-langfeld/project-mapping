@@ -44,6 +44,7 @@ const GAMES: { id: GameId; name: string; text: string; keys: string }[] = [
   { id: 'climb', name: 'Regalklettern', text: 'Wer zuerst genug Sterne holt, gewinnt. Spring anderen auf den Kopf, um sie kurz zu bremsen.', keys: 'Pfeiltasten und Leertaste gehen auch.' },
   { id: 'brawl', name: 'Möbelkrieg', text: 'Wer zuletzt noch Leben hat, gewinnt. Kisten bringen neue Waffen. Allein spielst du gegen den Computer.', keys: 'Ohne Handy: Pfeiltasten, Leertaste springt, X schießt, W zielt hoch.' },
   { id: 'tanks', name: 'Panzerschlacht', text: 'Reihum fahren, zielen, schießen. Volltreffer kosten zwei Leben, nahe Einschläge eins. Achte auf den Wind. Allein spielst du gegen den Computer.', keys: 'Ohne Handy: links und rechts fahren, hoch und runter zielen, X halten und loslassen, Leertaste wechselt das Geschoss.' },
+  { id: 'wave', name: 'Welle', text: 'Gemeinsam gegen Maschinen: Beschützt den Reaktor zehn Wellen lang, kauft in der Bauzeit Waffen und Fallen und haltet am Ende den Schwarmkern auf. Geht auch allein.', keys: 'Ohne Handy: Pfeiltasten, Leertaste springt, X schießt und stellt Fallen auf, W zielt hoch. In der Bauzeit kaufen 1 bis 0, Q und E, R heißt bereit.' },
 ];
 
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
@@ -953,7 +954,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   const panelAt = (p: Vec2): PanelId | null => PANELS.filter((o) => {
     const spot = store.map.panels[o.id];
     const v = virtual({ x: p.x - spot.x, y: p.y - spot.y });
-    return !spot.hidden && (o.id !== 'turn' || gameId === 'tanks') && Math.abs(v.x) < (o.w / 2) * spot.scale && Math.abs(v.y) < (o.h / 2) * spot.scale;
+    return !spot.hidden && (o.id !== 'turn' || gameId === 'tanks' || gameId === 'wave') && Math.abs(v.x) < (o.w / 2) * spot.scale && Math.abs(v.y) < (o.h / 2) * spot.scale;
   })
     // Liegen welche übereinander, gewinnt die kleinste.
     .sort((a, b) => a.w * a.h * store.map.panels[a.id].scale ** 2 - b.w * b.h * store.map.panels[b.id].scale ** 2)[0]?.id ?? null;
@@ -1316,7 +1317,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     if (mode === 'game' && tool === 'select') {
       ctx.save();
       ctx.scale(overlay.height / VIRTUAL_HEIGHT, overlay.height / VIRTUAL_HEIGHT);
-      drawPanelFrames(ctx, store.map.panels, VIRTUAL_HEIGHT * aspect, VIRTUAL_HEIGHT, panelId, gameId === 'tanks');
+      drawPanelFrames(ctx, store.map.panels, VIRTUAL_HEIGHT * aspect, VIRTUAL_HEIGHT, panelId, gameId === 'tanks' || gameId === 'wave');
       ctx.restore();
     }
     const straight = tool === 'line' || tool === 'step';
