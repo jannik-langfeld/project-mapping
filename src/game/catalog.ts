@@ -48,6 +48,7 @@ export const ELEMENTS = {
   shield: { name: 'Schild', text: 'Macht kurz unverwundbar.', group: 'help', mount: 'floor', color: '#6fb7ff', set: [set('time', 'Schutz für', 1, 20, 4, 's'), back(13)] },
   powers: { name: 'Fähigkeiten', text: 'Hier erscheinen zufällige Spezialfähigkeiten.', group: 'help', mount: 'floor', color: '#ffe14a', set: [{ key: 'which', label: 'Fähigkeit', min: 0, max: 6, step: 1, def: 0, names: ['Zufall', 'Doppelsprung', 'Jetpack', 'Unsichtbar', 'Turbo', 'Zeitlupe für andere', 'Schnellfeuer'] }, back(13)] },
   start: { name: 'Startpunkt', text: 'Hier kommen Spieler ins Spiel.', group: 'help', mount: 'floor', color: '#5cf08c', set: [] },
+  reactor: { name: 'Reaktor', text: 'Ihn verteidigt ihr in „Welle“. Ohne dieses Element steht er mitten auf dem Boden.', group: 'help', mount: 'floor', color: '#22e0ff', set: [] },
   turret: { name: 'Geschützturm', text: 'Schießt auf jeden, den er sieht. Lässt sich zerstören.', group: 'enemy', mount: 'edge', color: '#ff5a5a', set: [hp(60), damage(12), set('rate', 'Schuss alle', 0.2, 8, 1.5, 's'), set('reach', 'Reichweite', 150, 2000, 760), back(13)] },
   heli: { name: 'Helikopter', text: 'Verfolgt Spieler und wirft Bomben.', group: 'enemy', mount: 'free', color: '#a4d65e', set: [hp(90), damage(34), speed, set('rate', 'Bombe alle', 0.5, 10, 2.6, 's'), back(13)] },
   robot: { name: 'Wachroboter', text: 'Läuft auf seinem Möbel hin und her.', group: 'enemy', mount: 'floor', color: '#ffb347', set: [hp(50), damage(16), speed, back(13)] },

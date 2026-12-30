@@ -41,17 +41,18 @@ export interface Fighter extends Player {
 
 export const GRENADE_SPEED = 1050;
 
+type Aimer = Pick<Fighter, 'input' | 'dir' | 'look'>;
 /** Zielrichtung: waagerecht in Blickrichtung, mit dem Joystick stufenlos bis ganz nach oben oder unten. */
-export function aimDirection(p: Fighter): Vec2 {
+export function aimDirection(p: Aimer): Vec2 {
   if (p.input.dir) return p.input.dir;
   const angle = (p.input.aim * Math.PI) / 2;
   return { x: Math.cos(angle) * p.dir, y: Math.sin(angle) };
 }
 
-export const lookDirection = (p: Fighter): Vec2 => ({ x: Math.cos(p.look) * p.dir, y: Math.sin(p.look) });
+export const lookDirection = (p: Aimer): Vec2 => ({ x: Math.cos(p.look) * p.dir, y: Math.sin(p.look) });
 
 /** Füllt die Lücken zwischen zwei Nachrichten vom Handy, damit die Waffe gleitet statt zu springen. */
-function moveLook(p: Fighter, dt: number): void {
+export function moveLook(p: Aimer, dt: number): void {
   const target = aimDirection(p);
   if (p.input.dir && Math.abs(target.x) > 0.05) {
     const facing = target.x > 0 ? 1 : -1;
