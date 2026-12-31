@@ -277,6 +277,62 @@ const scenarios = {
     await r.shot('schwarm');
     await r.close();
   },
+  /** Abrissparty mit zwei Handys: Schlagen, Haken halten, Schaden am Handy; danach allein gegen den Computer. */
+  async abriss(env) {
+    const r = await room(env, 'Abrissparty', { surge: 15 });
+    await r.beamer.setViewportSize({ width: 1920, height: 1080 });
+    const [one, two] = [await r.phone(LANDSCAPE, 'Patrick'), await r.phone(PORTRAIT, 'Lena')];
+    await until(async () => (await r.players()).length === 2, 'zwei Mitspieler');
+    assert.ok((await one.page.textContent('.pad.shoot')).includes('Schlag'), 'Knopf heißt Schlag');
+    await r.beamer.waitForTimeout(2500);
+    await r.shot('abriss-lobby');
+    await one.page.click('.bar button:has-text("Runde starten")');
+    await until(async () => (await one.bar()).includes('♥♥♥ 0 %'), 'Runde läuft');
+    await r.beamer.waitForTimeout(3500);
+    const [stick, hit] = [await one.middle('.pad.move'), await one.middle('.pad.shoot')];
+    for (const dx of [50, 0]) {
+      await one.touch('touchStart', [stick]);
+      if (dx) await one.touch('touchMove', [one.off(stick, dx, 0)]);
+      await one.page.waitForTimeout(dx ? 500 : 50);
+      await one.touch('touchStart', [one.off(stick, dx, 0), hit]);
+      await one.page.waitForTimeout(400);
+      await r.shot(`abriss-${dx ? 'haken' : 'schlag'}`);
+      await one.touch('touchEnd');
+    }
+    await one.shot('abriss-handy');
+    await two.shot('abriss-handy-hochkant');
+    await r.beamer.waitForTimeout(14000);
+    await r.shot('abriss-abgrund');
+    await r.close();
+
+    const solo = await room(env, 'Abrissparty', { bashLives: 1, bot: 3 });
+    await solo.beamer.setViewportSize({ width: 1920, height: 1080 });
+    const me = await solo.phone(LANDSCAPE, 'Patrick');
+    await solo.startRound();
+    await until(async () => (await solo.players()).some((t) => t.includes('Computer')), 'Computergegner');
+    await until(async () => (await me.bar()).includes('gewinnt'), 'der Computer wirft jeden raus, der nur dasteht', 60000);
+    await solo.beamer.waitForTimeout(4200);
+    await solo.shot('abriss-ergebnis');
+    await solo.close();
+  },
+  /** Rechenzeit und Zeichenbefehle je Bild in einem Kampf zu viert, zum Vergleich mit `tempo`. */
+  async getuemmel(env) {
+    const r = await room(env, 'Abrissparty', { surge: 15, drops: 3 });
+    await r.beamer.setViewportSize({ width: 1920, height: 1080 });
+    const phones = [];
+    for (let i = 0; i < 4; i++) phones.push(await r.phone(LANDSCAPE));
+    await r.beamer.waitForTimeout(3000);
+    await r.startRound();
+    await until(async () => (await phones[0].bar()).includes('♥'), 'Runde läuft');
+    for (const [i, p] of phones.entries()) {
+      const [stick, hit] = [await p.middle('.pad.move'), await p.middle('.pad.shoot')];
+      await p.touch('touchStart', [stick, hit]);
+      await p.touch('touchMove', [p.off(stick, i % 2 ? -30 : 30, 0), hit]);
+    }
+    console.log(`  Getümmel Beamer ${JSON.stringify(await measure(r.beamer, 4000))}`);
+    await r.shot('getuemmel');
+    await r.close();
+  },
   async krieg(env) {
     const r = await room(env, 'Möbelkrieg');
     await r.beamer.bringToFront();

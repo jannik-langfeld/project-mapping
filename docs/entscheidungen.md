@@ -26,6 +26,7 @@
 | Fertige Formen haben vier Ecken | so lassen sie sich wie ein Viereck perspektivisch anpassen, Umwandeln in freie Form geht immer |
 - **Neue Spiele sind fertige Spiele** (Wunsch von Patrick): hochwertig, mit Statistik und durchdachtem Ablauf.
 - **Einkaufen am Handy statt an der Wand:** jeder kauft gleichzeitig, und die Wand bleibt frei.
+- **Abrissparty ohne dritten Knopf:** Controller 1 bleibt, wie er ist; der Haken liegt auf dem gehaltenen Schlag, der Sprint kommt von selbst nach kurzem Anlauf.
 - **Look der Spiele:** düsteres Sci-Fi, dunkles Metall mit Neonkanten, nichts Kindliches (Wunsch von Patrick). Nur Leuchtendes trägt die Form, denn Schwarz ist am Beamer unsichtbar.
 
 ## Offen
@@ -34,8 +35,8 @@
 
 ## Plan
 
-1. Fertig: Show mit über 40 Animationen, Ebenen, eigenen Bildern, Videos und Texten, Musik, eigenem Programm aus Szenen und Neuanpassen des Raums, Handy als Controller, vier Spiele, Level-Editor mit 27 Elementen und 6 Fähigkeiten.
-2. Spiele: Abrissparty (sich von den Möbeln schubsen), danach wählbare Figuren mit eigenen Fähigkeiten.
+1. Fertig: Show mit über 40 Animationen, Ebenen, eigenen Bildern, Videos und Texten, Musik, eigenem Programm aus Szenen und Neuanpassen des Raums, Handy als Controller, fünf Spiele, Level-Editor mit 27 Elementen und 6 Fähigkeiten.
+2. Spiele: wählbare Figuren mit eigenen Fähigkeiten.
 3. Level mit dem Handy bearbeiten, ohne zum Laptop zu laufen. Weitere Elemente: Leiter, Seilrutsche, Schalter mit Türen, sprengbare Wände, Eis, Endgegner.
 4. Baukasten für eigene Spiele ohne Code.
 5. Handy-Scan: scannen, antippen und Ecken ziehen ist fertig. Danach Vorschläge für alle Möbel auf einmal und die Karte nach dem Umstellen neu ausrichten.

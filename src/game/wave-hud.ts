@@ -14,8 +14,8 @@ const SOFT = '#a9c4e6';
 export const GOOD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'q', 'e'];
 export const READY_KEY = 'r';
 
-type Title = [string, (p: Guard) => number];
-const TITLES: Title[] = [
+export type Title<P> = [string, (p: P) => number];
+const TITLES: Title<Guard>[] = [
   ['Rettungsengel', (p) => p.run.helps],
   ['Ingenieur', (p) => p.run.traps],
   ['Vollstrecker', (p) => p.run.kills],
@@ -23,11 +23,11 @@ const TITLES: Title[] = [
   ['Unkaputtbar', (p) => (p.run.damage ? 1 / (1 + p.run.downs) : 0)],
 ];
 /** Jeder bekommt einen eigenen Titel für das, worin er die anderen übertrifft. */
-export function titles(players: Guard[]): Map<Guard, string> {
-  const out = new Map<Guard, string>();
-  const free = [...TITLES];
+export function titles<P>(players: P[], list: Title<P>[]): Map<P, string> {
+  const out = new Map<P, string>();
+  const free = [...list];
   while (out.size < players.length && free.length) {
-    let best: { p: Guard; t: Title; lead: number } | null = null;
+    let best: { p: P; t: Title<P>; lead: number } | null = null;
     for (const p of players) {
       if (out.has(p)) continue;
       for (const t of free) {
@@ -42,6 +42,8 @@ export function titles(players: Guard[]): Map<Guard, string> {
   }
   return out;
 }
+
+export const waveTitles = (players: Guard[]): Map<Guard, string> => titles(players, TITLES);
 
 /** Anzeigen von „Welle“: Reaktor, nächste Welle, Ansage, Boss und das Ergebnis. */
 export class WaveHud {
@@ -195,7 +197,7 @@ export class WaveHud {
       say(c, game.saved ? `Alle ${game.waves} Wellen überstanden` : `${game.cleared} von ${game.waves} Wellen geschafft`, 0, -160, 34, SOFT);
       const heads: [string, number][] = [['Kills', 40], ['Schaden', 210], ['Fallen', 345], ['Geholfen', 508]];
       for (const [words, x] of heads) say(c, words, x, -108, 22, SOFT, 'right');
-      const names = titles(game.players);
+      const names = waveTitles(game.players);
       const best = Math.max(1, ...game.players.map((p) => p.run.kills));
       [...game.players].sort((a, b) => b.run.kills - a.run.kills).forEach((p, i) => {
         const { color } = PLAYER_STYLES[p.style];

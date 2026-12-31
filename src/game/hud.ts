@@ -14,7 +14,7 @@ export type Panels = Record<PanelId, PanelSpot>;
 export const PANELS: { id: PanelId; name: string; w: number; h: number; sample: string }[] = [
   { id: 'qr', name: 'QR-Code', w: 920, h: 520, sample: 'QR-Code' },
   { id: 'score', name: 'Leben und Punkte', w: 560, h: 64, sample: '♥ ♥ ♥    ♥ ♥ ♥' },
-  { id: 'turn', name: 'Wer dran ist, nächste Welle', w: 460, h: 100, sample: 'Pink ist dran  24' },
+  { id: 'turn', name: 'Wer dran ist, Meldungen', w: 460, h: 100, sample: 'Pink ist dran  24' },
   { id: 'message', name: 'Countdown und Sieger', w: 820, h: 240, sample: 'Gelb gewinnt!' },
 ];
 export const MIN_SCALE = 0.3;

@@ -1,4 +1,7 @@
 import { BOT, nameOf, PLAYER_STYLES, RADIUS, type GameEvent, type Player } from './arena';
+import { Bash, type Basher } from './bash';
+import { drawArena, drawBash } from './bash-draw';
+import { BashHud } from './bash-hud';
 import { Brawl, WEAPONS, type Fighter } from './brawl';
 import { Climb } from './climb';
 import { drawBattle, drawFighters, drawLevel, drawParticles, drawPlayer, drawStar, drawTanks, type Particle } from './draw';
@@ -19,9 +22,9 @@ import { Host } from '../net/host';
 import { joinUrl, NAME_LENGTH, type Board, type GameId, type Phase, type PhoneAction, type RoundAction, type ToPhone } from '../net/protocol';
 
 export type { GameId };
-type Game = Climb | Brawl | Tanks | Wave;
+type Game = Climb | Brawl | Tanks | Wave | Bash;
 const create = (id: GameId, level: Level, size: number): Game =>
-  id === 'climb' ? new Climb(level, size) : id === 'brawl' ? new Brawl(level, size) : id === 'wave' ? new Wave(level, size) : new Tanks(level, size);
+  id === 'climb' ? new Climb(level, size) : id === 'brawl' ? new Brawl(level, size) : id === 'wave' ? new Wave(level, size) : id === 'bash' ? new Bash(level, size) : new Tanks(level, size);
 
 export interface GameStatus {
   url: string;
@@ -45,6 +48,9 @@ export class GameSession {
   private panels = defaultPanels();
   private screens = new Screens();
   private waveHud = new WaveHud();
+  private bashHud = new BashHud();
+  /** Das unveränderte Level; einzelne Spiele bauen es für sich um. */
+  private level: Level;
   private told = new Map<string, string>();
   private keys = new Set<string>();
   /** Namen je Handy, auch über einen Verbindungsabbruch hinweg. */
@@ -57,7 +63,8 @@ export class GameSession {
   private stop = new AbortController();
 
   constructor(map: RoomMap, aspect: number, size: number, id: GameId, private choose: (id: GameId) => void = () => undefined) {
-    this.game = create(id, buildLevel(map, aspect, size), size);
+    this.level = buildLevel(map, aspect, size);
+    this.game = create(id, this.level, size);
     this.host = new Host({
       join: (token) => {
         const p = this.game.join(token);
@@ -87,8 +94,8 @@ export class GameSession {
   /** Wechselt das Spiel; die Handys bleiben dabei verbunden. */
   play(id: GameId): void {
     if (id === this.game.id) return;
-    const { players, level, size } = this.game;
-    this.game = create(id, level, size);
+    const { players, size } = this.game;
+    this.game = create(id, this.level, size);
     for (const p of players) {
       const next = p.token === BOT ? null : this.game.join(p.token);
       if (next) next.name = p.name;
@@ -188,7 +195,7 @@ export class GameSession {
   frame(ctx: CanvasRenderingContext2D, map: RoomMap, aspect: number, size: number, seconds: number, t: number): void {
     const key = levelKey(map, aspect, size);
     if (key !== this.levelKey) {
-      if (this.levelKey) this.game.setLevel(buildLevel(map, aspect, size), size);
+      if (this.levelKey) this.game.setLevel((this.level = buildLevel(map, aspect, size)), size);
       this.levelKey = key;
     }
     if (this.hall && ((this.hall.left -= seconds) <= 0 || this.game.phase !== 'lobby')) this.hall = null;
@@ -234,9 +241,13 @@ export class GameSession {
     else if (e.type === 'zap') this.burst(e.x, e.y, 3, ['#7fe9ff', '#ffffff'], 220);
     else if (e.type === 'block') this.burst(e.x, e.y, 3, ['#b48cff', '#ffffff'], 260);
     else if (e.type === 'build' || e.type === 'revive') this.burst(e.x, e.y, 18, [color, '#ffffff'], 300);
+    else if (e.type === 'smash') this.burst(e.x, e.y, 24, ['#ffffff', color, '#ffcf4a'], 560);
+    else if (e.type === 'crash') this.burst(e.x, e.y, 9, ['#bfe4ff', '#ffffff'], 340);
+    else if (e.type === 'slam') this.burst(e.x, e.y, 14, ['#ffffff', color], 360);
+    else if (e.type === 'snap') this.burst(e.x, e.y, 8, ['#3fa9ff', '#a5d6ff', '#ffffff'], 300);
     else if (e.type === 'alarm') this.burst(e.x, e.y, 8, ['#ff3b30', '#ffcf4a'], 300);
     else if (e.type === 'win' && (e.player || !this.game.coop)) for (let i = 0; i < 6; i++) this.burst(((i + 0.5) / 6) * this.game.level.width, 260, 40, PLAYER_STYLES.map((s) => s.color), 620);
-    const buzz = { win: 300, out: 250, hit: 60, burn: 60, stomp: 60, star: 60, pickup: 30, build: 40, revive: 120, turn: 200 }[e.type as string];
+    const buzz = { win: 300, out: 250, hit: 60, smash: 130, slam: 40, rope: 20, burn: 60, stomp: 60, star: 60, pickup: 30, build: 40, revive: 120, turn: 200 }[e.type as string];
     if (buzz && e.player) this.host.send(e.player.token, { t: 'buzz', ms: buzz });
   }
 
@@ -247,11 +258,11 @@ export class GameSession {
       const style = PLAYER_STYLES[p.style];
       const words = phase === 'won' && this.game.id === 'wave' ? (this.game.saved ? 'Reaktor gerettet!' : `Reaktor verloren in Welle ${this.game.wave}`) : phase === 'won' ? (winner === p ? 'Gewonnen!' : `${winner ? nameOf(winner) : 'Niemand'} gewinnt`)
         : this.game.paused ? 'Pause'
-        : phase === 'lobby' ? 'Aufwärmen' : this.progress(p);
+        : phase === 'lobby' ? (this.game.id === 'bash' ? 'Aufwärmen · Schlag halten wirft den Haken' : 'Aufwärmen') : this.progress(p);
       const { game } = this;
       const waiting = phase !== 'lobby' && phase !== 'won' && (p.out || (game.id === 'tanks' && phase === 'play' && game.active !== p));
       const message: ToPhone = { t: 'you', name: nameOf(p), person: p.name, color: style.color, score: p.score, phase, text: words, pad: game.id === 'climb' ? 'jump' : 'shoot',
-        labels: game.id === 'tanks' ? ['Halten zum Schießen', `Geschoss: ${SHELLS[(p as Tank).shell].name}`] : [game.id === 'wave' && (p as Guard).carry ? 'Aufstellen' : 'Schießen', 'Springen'], wait: waiting, tank: game.id === 'tanks', paused: game.paused, game: game.id };
+        labels: game.id === 'tanks' ? ['Halten zum Schießen', `Geschoss: ${SHELLS[(p as Tank).shell].name}`] : [game.id === 'wave' && (p as Guard).carry ? 'Aufstellen' : game.id === 'bash' ? 'Schlag · halten: Haken' : 'Schießen', 'Springen'], wait: waiting, tank: game.id === 'tanks', paused: game.paused, game: game.id };
       const now = JSON.stringify(message);
       if (this.told.get(p.token) === now) continue;
       this.told.set(p.token, now);
@@ -282,6 +293,11 @@ export class GameSession {
       if (g.carry) return `${TRAPS[g.carry].name} in der Hand, stell sie auf`;
       return `Welle ${this.game.wave} · ${GUNS[g.gun].name} · ${g.money} Schrott`;
     }
+    if (this.game.id === 'bash') {
+      const b = p as Basher;
+      if (!b.lives) return 'Ausgeschieden';
+      return `${'♥'.repeat(b.lives)} ${Math.round(b.heat)} %${b.hammer ? ` · Hammer ${b.hammer}×` : ''}`;
+    }
     if (this.game.id === 'climb') return `${p.score} ${p.score === 1 ? 'Stern' : 'Sterne'}`;
     if (this.game.id === 'tanks') {
       const { active } = this.game;
@@ -301,11 +317,12 @@ export class GameSession {
     ctx.save();
     ctx.scale(ctx.canvas.width / width, ctx.canvas.height / VIRTUAL_HEIGHT);
     // Unerreichbares nur vor der Runde zeigen, solange man noch etwas ändern kann.
-    drawLevel(ctx, game.level, game.size, t, game.phase === 'lobby');
+    drawLevel(ctx, game.id === 'bash' ? game.scene : game.level, game.size, t, game.phase === 'lobby');
     if (game.machines) {
       for (const m of game.machines.list) if (m.type !== 'reactor') drawMachine(ctx, m, game.size, t);
       drawBolts(ctx, game.machines.bolts, game.size);
     }
+    if (game.id === 'bash') drawArena(ctx, game, t);
     this.screens.lobby(ctx, game, this.panels, { url: joinUrl(this.host.code), ready: this.host.ready, error: this.host.error }, t, this.hall !== null);
     if (game.id === 'climb') {
       if (game.star) drawStar(ctx, game.star.x, game.star.y, 26 * game.size, t);
@@ -314,6 +331,8 @@ export class GameSession {
       drawTanks(ctx, game, t);
     } else if (game.id === 'wave') {
       drawWave(ctx, game, t);
+    } else if (game.id === 'bash') {
+      drawBash(ctx, game, t);
     } else {
       drawBattle(ctx, game, t);
       drawFighters(ctx, game, t);
@@ -326,6 +345,7 @@ export class GameSession {
     drawParticles(ctx, this.particles);
     this.screens.over(ctx, game, this.panels, t, this.hall?.board);
     if (game.id === 'wave') this.waveHud.draw(ctx, game, this.panels, t, game.players.find((p) => p.token === KEYBOARD) ?? null);
+    if (game.id === 'bash') this.bashHud.draw(ctx, game, this.panels, t, this.hall !== null);
     ctx.restore();
   }
 
