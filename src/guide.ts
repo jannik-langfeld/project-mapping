@@ -58,3 +58,28 @@ export function drawCross(ctx: CanvasRenderingContext2D, p: Vec2, ratio: number)
   ctx.lineTo(p.x * width, p.y * height + 18 * ratio);
   ctx.stroke();
 }
+
+/** Nummerierte Marken, die beim Neuanpassen auf die echten Ecken gezogen werden. */
+export function drawMarks(ctx: CanvasRenderingContext2D, marks: { x: number; y: number; on: boolean; set: boolean }[], ratio: number): void {
+  const { width, height } = ctx.canvas;
+  marks.forEach((m, i) => {
+    const [x, y] = [m.x * width, m.y * height];
+    const color = m.on ? '#22e0ff' : m.set ? '#5cf08c' : '#ffd23c';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2 * ratio;
+    ctx.beginPath();
+    ctx.arc(x, y, 16 * ratio, 0, Math.PI * 2);
+    ctx.moveTo(x - 26 * ratio, y);
+    ctx.lineTo(x + 26 * ratio, y);
+    ctx.moveTo(x, y - 26 * ratio);
+    ctx.lineTo(x, y + 26 * ratio);
+    ctx.stroke();
+    // Am Bildrand rückt die Zahl nach innen.
+    const side = (at: number, size: number): number => (at > size / 2 ? -1 : 1) * 32 * ratio;
+    ctx.fillStyle = color;
+    ctx.font = `700 ${26 * ratio}px 'Segoe UI', system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(m.set ? '✓' : String(i + 1), x + side(x, width), y + side(y, height));
+  });
+}

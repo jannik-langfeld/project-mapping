@@ -4,6 +4,9 @@ import type { Vec2 } from './geometry';
 import type { RoomMap } from './model';
 import type { RoundAction } from './net/protocol';
 import type { ScanStatus } from './scan/session';
+import type { MediaFile } from './show/media';
+import type { Play } from './show/program';
+import type { Sound } from './show/sound';
 
 /** Was das Beamerfenster zeigen soll. */
 export interface Frame {
@@ -19,11 +22,17 @@ export interface Frame {
   panels: { active: PanelId | null } | null;
   /** Flächen werden gerade mit dem Handy gescannt; ein laufendes Spiel pausiert so lange. */
   scan: boolean;
+  /** Läuft gerade das Programm der Show? Jede Änderung hier übernimmt das Beamerfenster, dazwischen rechnet es selbst weiter. */
+  play: Play | null;
+  /** Marken zum Neuanpassen des Raums. */
+  marks: { x: number; y: number; on: boolean; set: boolean }[] | null;
 }
 
-export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'act'; act: RoundAction } | { type: 'key'; key: string; down: boolean };
+export type ToOutput = { type: 'frame'; frame: Frame } | { type: 'sound'; sound: Sound | null } | { type: 'media'; file: MediaFile } | { type: 'act'; act: RoundAction } | { type: 'key'; key: string; down: boolean };
 export type ToEditor =
   | { type: 'hello'; width: number; height: number; fullscreen: boolean; /** Gezeigte Bilder je Sekunde. */ rate: number; game: GameStatus | null; scan: ScanStatus | null }
+  /** Dieses Bild oder Video fehlt dem Beamerfenster noch. */
+  | { type: 'need'; id: string }
   /** Am Handy wurde ein anderes Spiel gewählt. */
   | { type: 'choose'; game: GameId }
   /** Neue Fläche vom Handy-Scan. */
