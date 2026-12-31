@@ -7,6 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { PeerServer } from 'peer';
 import { preview } from 'vite';
+import { probe } from './tempo.mjs';
 
 // Playwright gehört nicht zu den Abhängigkeiten, es muss auf dem Rechner vorhanden sein.
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -14,7 +15,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 export const SHOTS = process.env.SHOTS ?? '/tmp/project-mapping-shots';
 mkdirSync(SHOTS, { recursive: true });
 
-const surface = (effect, x, y, w, h, kind = 'quad') => ({
+export const surface = (effect, x, y, w, h, kind = 'quad') => ({
   name: effect, kind, visible: true, seed: 5, effect, color1: '#58e04a', color2: '#ff5fa8', speed: 1, scale: 1, intensity: 1,
   points: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }],
 });
@@ -40,7 +41,7 @@ export async function servers() {
   const site = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
   const broker = await new Promise((ready) => { PeerServer({ host: '127.0.0.1', port: 0, path: '/' }, ready); });
   const browser = await chromium.launch({
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebRtcHideLocalIpsWithMdns'],
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-features=WebRtcHideLocalIpsWithMdns'],
   });
   const url = `http://127.0.0.1:${site.httpServer.address().port}/?broker=127.0.0.1:${broker.address().port}`;
   return { browser, url, close: async () => { await browser.close(); broker.close(); await site.close(); } };
@@ -55,6 +56,7 @@ export async function room({ browser, url }, game, rules = {}) {
   };
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   context.setDefaultTimeout(8000);
+  await context.addInitScript(probe);
   const editor = await context.newPage();
   watch(editor, 'Bedienfenster');
   await editor.addInitScript((saved) => { localStorage['project-mapping'] ??= saved; }, JSON.stringify({ current: 0, maps: [{ ...ROOM, rules }] }));
@@ -113,7 +115,31 @@ export async function room({ browser, url }, game, rules = {}) {
     editor, beamer, phone, errors,
     startRound: () => editor.click('button.primary:has-text("Runde starten")'),
     players: () => editor.locator('.players li').allTextContents(),
-    shot: (name) => beamer.screenshot({ path: `${SHOTS}/${name}.png` }),
+    shot: (name) => beamer.screenshot({ path: `${SHOTS}/${name}.png`, style: '.output-hint { visibility: hidden; }' }),
     close: async () => { for (const c of contexts) await c.close(); assert.deepEqual(errors, []); },
+  };
+}
+
+/** Show-Modus mit einem eigenen Raum: Bedienfenster und Beamerfenster, ohne Handys. */
+export async function stage({ browser, url }, map) {
+  const errors = [];
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, permissions: ['microphone'] });
+  context.setDefaultTimeout(8000);
+  const watch = (page, name) => {
+    page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text().slice(0, 300)}`); });
+  };
+  const editor = await context.newPage();
+  watch(editor, 'Bedienfenster');
+  await editor.addInitScript((saved) => { localStorage['project-mapping'] ??= saved; }, JSON.stringify({ current: 0, maps: [map] }));
+  await editor.goto(url);
+  const [beamer] = await Promise.all([context.waitForEvent('page'), editor.click('header button.primary')]);
+  watch(beamer, 'Beamer');
+  await beamer.setViewportSize({ width: 1280, height: 720 });
+  return {
+    editor, beamer, errors,
+    map: () => editor.evaluate(() => { const s = JSON.parse(localStorage['project-mapping']); return s.maps[s.current]; }),
+    shot: (name) => beamer.screenshot({ path: `${SHOTS}/${name}.png` }),
+    close: async () => { await context.close(); assert.deepEqual(errors, []); },
   };
 }

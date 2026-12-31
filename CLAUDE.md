@@ -8,7 +8,7 @@ Nur lesen, was zur Aufgabe passt.
 
 | Aufgabe | Lies | Code |
 | --- | --- | --- |
-| Flächen, Animationen, Bedienfenster, Beamerbild | `docs/show.md` | `src/*.ts` |
+| Flächen, Animationen, Ebenen, Musik, Programm, Bedienfenster, Beamerbild | `docs/show.md` | `src/*.ts`, `src/show/` |
 | Spiele, Regeln, neue Spiele | `docs/spiele.md` | `src/game/` |
 | Level-Editor, Elemente, Spielfeld, Fähigkeiten, Anzeigen | `docs/level.md` | `src/game/`, `src/editor.ts` |
 | Handy, Controller, Verbindung, Verzögerung | `docs/handy.md` | `src/net/` |

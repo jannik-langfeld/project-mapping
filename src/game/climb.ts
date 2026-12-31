@@ -70,9 +70,12 @@ export class Climb extends Arena {
       if (this.phase !== 'play' || !this.star) return;
       if (Math.hypot(p.x - this.star.x, p.y - this.star.y) > (RADIUS + 26) * this.size) continue;
       p.score++;
+      this.mark(p, 'stars');
       this.emit('star', p);
       if (p.score >= this.level.rules.stars) {
         this.star = null;
+        // Je Stern gerechnet, damit Runden mit mehr oder weniger Sternen vergleichbar bleiben.
+        this.mark(p, 'pace', this.elapsed / p.score);
         this.win(p);
       } else {
         this.placeStar();

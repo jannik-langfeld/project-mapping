@@ -162,7 +162,7 @@ export class Tanks extends Arena<Tank> {
     p.out = true;
     p.charge = null;
     this.emit('out', p);
-    if (by && by !== p) this.emit('kill', by);
+    if (by && by !== p) this.mark(by, 'kills');
   }
 
   private launch(p: Tank, power: number): void {
@@ -283,6 +283,7 @@ export class Tanks extends Arena<Tank> {
       p.vy -= 330;
       p.loose = 0.4;
       p.ground = null;
+      if (p === direct && p !== s.owner) this.mark(s.owner, 'direct');
       this.damage(p, p === direct && s.id !== 'triple' ? 2 : 1, s.owner);
     }
   }

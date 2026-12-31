@@ -2,7 +2,11 @@ import { parseElement, type LevelElement } from './game/catalog';
 import { defaultPanels, parsePanels, type Panels } from './game/hud';
 import { defaultRules, parseRules, type Rules } from './game/rules';
 import { apply, bounds, distance, invert, isConvex, squareToQuad, type Mat3, type Vec2 } from './geometry';
-import { EFFECTS, effectById } from './effects';
+import { ANIMATIONS } from './effects';
+import { lookFor, parseLayers, parseLook, type Layer, type Look } from './show/look';
+import { parseProgram, type Program } from './show/program';
+
+export { lookFor, type Layer, type Look };
 
 export type SurfaceKind = 'quad' | 'ellipse' | 'polygon' | 'line';
 /** Bedeutung der Fläche im Spiel. */
@@ -21,15 +25,6 @@ export const rolesFor = (kind: SurfaceKind): { id: Role; name: string }[] =>
   ROLES.flatMap((r) => (kind === 'line' ? (r.line ? [{ id: r.id, name: r.line }] : []) : r.name ? [{ id: r.id, name: r.name }] : []));
 const defaultRole = (kind: SurfaceKind): Role => (kind === 'ellipse' ? 'portal' : kind === 'line' ? 'ceiling' : 'solid');
 
-export interface Look {
-  effect: string;
-  color1: string;
-  color2: string;
-  speed: number;
-  scale: number;
-  intensity: number;
-}
-
 /** Punkte sind Anteile des Beamerbilds: 0/0 ist oben links, 1/1 unten rechts. */
 export interface Surface extends Look {
   id: string;
@@ -39,6 +34,8 @@ export interface Surface extends Look {
   points: Vec2[];
   visible: boolean;
   seed: number;
+  /** Liegen über dem eigenen Aussehen, die letzte ganz oben. */
+  layers?: Layer[];
   /** Flächen mit gleicher Kennung sind zusammen ein Möbelstück. */
   group?: string;
 }
@@ -59,6 +56,8 @@ export interface RoomMap {
   /** Wo Leben, Wind, Countdown und QR-Code auf der Wand stehen. */
   panels: Panels;
   rules: Rules;
+  /** Selbst zusammengestellter Ablauf der Show. */
+  program?: Program;
 }
 
 export const MAX_POINTS = 32;
@@ -81,15 +80,9 @@ export const newId = (): string => Math.random().toString(36).slice(2, 10);
 
 const KIND_NAMES: Record<SurfaceKind, string> = { quad: 'Viereck', ellipse: 'Kreis', polygon: 'Freie Form', line: 'Linie' };
 
-export function lookFor(effectId: string): Look {
-  const e = effectById(effectId);
-  return { effect: e.id, color1: e.colors[0], color2: e.colors[1], speed: 1, scale: 1, intensity: 1 };
-}
-
 export function createSurface(kind: SurfaceKind, points: Vec2[], existing: Surface[], base = KIND_NAMES[kind]): Surface {
   let n = 1;
   while (existing.some((s) => s.name === `${base} ${n}`)) n++;
-  const animations = EFFECTS.filter((e) => !e.tool);
   return {
     id: newId(),
     name: `${base} ${n}`,
@@ -98,7 +91,7 @@ export function createSurface(kind: SurfaceKind, points: Vec2[], existing: Surfa
     points,
     visible: true,
     seed: Math.random() * 100,
-    ...lookFor(animations[existing.length % animations.length].id),
+    ...lookFor(ANIMATIONS[existing.length % ANIMATIONS.length].id),
   };
 }
 
@@ -111,7 +104,7 @@ export interface Shape {
 }
 
 /** Halbe Dicke einer Linie in virtuellen Pixeln. */
-const LINE_HALF = 9;
+export const LINE_HALF = 9;
 /** Eine Linie leuchtet als schmales Band; dafür läuft der Umriss hin und auf der anderen Seite zurück. */
 function ribbon(line: Vec2[]): Vec2[] {
   const side = (sign: number): Vec2[] => line.map((p, i) => {
@@ -157,8 +150,6 @@ export function shapeOf(s: Surface, aspect: number): Shape | null {
 
 const num = (v: unknown, lo: number, hi: number, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
-const color = (v: unknown, fallback: string): string =>
-  typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
 
 /** Prüft geladene Daten, damit eine kaputte Datei nicht das Beamerbild zerlegt. */
 export function parseMap(data: unknown): RoomMap {
@@ -176,7 +167,6 @@ export function parseMap(data: unknown): RoomMap {
       .map((p) => ({ x: num(p?.x, -2, 3, NaN), y: num(p?.y, -2, 3, NaN) }))
       .filter((p) => !Number.isNaN(p.x) && !Number.isNaN(p.y));
     if (kind === 'line' ? points.length < 2 : kind === 'polygon' ? points.length < 3 : points.length !== 4) return [];
-    const base = lookFor(String(s.effect));
     const id = newId();
     if (typeof s.id === 'string') ids.set(s.id, id);
     const role = old && s.role === 'platform' ? 'solid' : s.role;
@@ -189,12 +179,8 @@ export function parseMap(data: unknown): RoomMap {
         points,
         visible: s.visible !== false,
         seed: num(s.seed, 0, 100, 0),
-        effect: base.effect,
-        color1: color(s.color1, base.color1),
-        color2: color(s.color2, base.color2),
-        speed: num(s.speed, 0, 3, 1),
-        scale: num(s.scale, 0.3, 3, 1),
-        intensity: num(s.intensity, 0, 1.5, 1),
+        ...parseLook(s),
+        ...parseLayers(s.layers),
         ...(typeof s.group === 'string' && s.group ? { group: s.group.slice(0, 20) } : {}),
       },
     ];
@@ -202,5 +188,6 @@ export function parseMap(data: unknown): RoomMap {
   const elements = (Array.isArray(d.elements) ? (d.elements as unknown[]) : []).slice(0, MAX_ELEMENTS).flatMap((e) => parseElement(e, newId(), ids));
   const field = (Array.isArray(d.field) ? d.field : []).slice(0, MAX_FIELD)
     .map((p) => ({ x: num(p?.x, 0, 1, NaN), y: num(p?.y, 0, 1, NaN) })).filter((p) => !Number.isNaN(p.x + p.y));
-  return { version: 1, name: String(d.name ?? 'Mein Raum').slice(0, 60), surfaces, elements, autoSteps: d.autoSteps !== false, field: field.length >= 3 ? field : fullField(), panels: parsePanels(d.panels), rules: parseRules(d.rules) };
+  const program = parseProgram(d.program, ids);
+  return { version: 1, name: String(d.name ?? 'Mein Raum').slice(0, 60), surfaces, elements, autoSteps: d.autoSteps !== false, field: field.length >= 3 ? field : fullField(), panels: parsePanels(d.panels), rules: parseRules(d.rules), ...(program ? { program } : {}) };
 }
