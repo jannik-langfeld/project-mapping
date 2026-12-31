@@ -10,6 +10,11 @@
 | `game/climb.ts` | Regalklettern: fünf Sterne gewinnen |
 | `game/brawl.ts` | Möbelkrieg: 3 Leben, je 100 Energie, 6 Waffen (`WEAPONS`), Kisten, Computergegner |
 | `game/tanks.ts` | Panzerschlacht: reihum, 4 Leben, 4 Geschosse (`SHELLS`), Wind, 30 Sekunden je Zug |
+| `game/wave.ts` | Welle: gemeinsam gegen Maschinen, Bauzeit und Kampf im Wechsel (`stage`), Laden, Fallen, Bosse |
+| `game/foes.ts` | Gegner und Zusammenstellung der Wellen, alle Zahlen zur Schwierigkeit |
+| `game/goods.ts` | Waffen, Fallen und Preise, auch für den Laden am Handy (`net/shop.ts`) |
+| `game/paths.ts` | Wege der Gegner über Möbel (`hop`) und durch die Luft, einmal je Level berechnet |
+| `game/wave-draw.ts`, `game/wave-hud.ts` | Aussehen und Anzeigen von Welle |
 | `game/draw.ts` | Zeichnet alles auf ein 2D-Canvas über den Animationen |
 
 ## Ablauf
@@ -35,6 +40,16 @@ Ein flüssiges Spiel geht vor Aussehen. Engpass ist die Grafik, nicht die Spiell
 - Beide Fenster teilen sich Prozessor und Grafik. Das Bedienfenster zeichnet im Spiel nur etwa zehnmal je Sekunde, solange niemand die Maus bewegt.
 - `pace.ts` zeichnet gröber, wenn trotzdem Bilder fehlen. Die Bildrate steht oben im Bedienfenster.
 - Der Takt kommt aus `requestAnimationFrame`, nicht aus `performance.now()`.
+
+## Welle
+
+- Je Welle zählt ein Budget (`planWave`), jeder Gegner kostet davon. Mehr Spieler heißt mehr Gegner (`crowd`), dafür gibt jeder Abschuss weniger Schrott. Alle bekommen dasselbe.
+- Läufer rechnen keine Physik: Sie laufen zum Absprung aus `Paths` und fliegen im Bogen. Neue Gegner nutzen `runWalker` oder `glide`.
+- Gegner sind vorgemalte Bilder (`image`), je Schritt eines. Die Lobby malt sie vor. `npm run e2e -- schwarm` misst eine volle Welle.
+- Verloren ist nur, wenn der Reaktor leer ist. Liegen alle am Boden, holt er sie für ein Viertel seiner Energie zurück.
+- Zieht sich eine Welle hin (`late`), stürmen die letzten Gegner los, damit keine Runde hängen bleibt.
+- Der Reaktor steht auf dem Boden in der Mitte oder auf dem Element `reactor`.
+- Figuren mit eigenen Fähigkeiten: Startwerte stehen in `create` und `prepare`, Energie in `maxHp`.
 
 ## Neues Spiel
 

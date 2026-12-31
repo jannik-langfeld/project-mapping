@@ -70,7 +70,8 @@ export interface Controls {
 }
 export const IDLE: Controls = { x: 0, jump: false, jumps: -1, aim: 0, dir: null, controller: 1, trigger: false, shots: -1 };
 
-export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn';
+export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn'
+  | 'wreck' | 'zap' | 'block' | 'build' | 'revive' | 'alarm';
 export interface GameEvent<P extends Player = Player> { type: Effect; x: number; y: number; player: P | null }
 
 /** Gemeinsame Grundlage der Spiele: Mitspieler, Laufen, Springen, Plattformen, Portale und Rundenablauf. */
@@ -96,6 +97,8 @@ export abstract class Arena<P extends Player = Player> {
   protected withBot = false;
   /** Elemente aus dem Level spielen mit. */
   protected withMachines = true;
+  /** Mitspieler sind Gegner; nur dann bremst die Zeitlupe sie. */
+  protected rivals = true;
   machines: Machines<P> | null = null;
 
   constructor(public level: Level, public size: number, protected random: () => number = Math.random) {}
@@ -258,7 +261,7 @@ export abstract class Arena<P extends Player = Player> {
       this.machines ??= new Machines(this.world());
       this.machines.update(dt, this.phase !== 'countdown' && this.phase !== 'won');
     }
-    const slower = this.players.filter((p) => !p.out && p.power?.id === 'slow');
+    const slower = this.players.filter((p) => this.rivals && !p.out && p.power?.id === 'slow');
     for (const p of this.players) {
       if (p.power && (p.power.time -= dt) <= 0) p.power = null;
       if (!p.out) this.movePlayer(p, slower.some((q) => q !== p) ? dt * 0.5 : dt);

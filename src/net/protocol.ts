@@ -1,3 +1,4 @@
+import { GOODS, type GoodId, type Offer } from '../game/goods';
 import type { Vec2 } from '../geometry';
 import { ALL_STEPS } from '../scan/stripes';
 
@@ -27,7 +28,7 @@ export interface PhoneInput {
 export interface PhonePing { t: 'ping'; at: number }
 /** Steuerung der Runde vom Menü am Handy aus. Jeder Mitspieler darf das. */
 export type RoundAction = 'start' | 'pause' | 'resume' | 'end';
-export type PhoneAction = { t: RoundAction } | { t: 'game'; id: GameId } | { t: 'name'; name: string } | { t: 'stats' }
+export type PhoneAction = { t: RoundAction } | { t: 'game'; id: GameId } | { t: 'name'; name: string } | { t: 'buy'; id: GoodId } | { t: 'ready' } | { t: 'stats' }
   /** Bestenliste für eine Weile auf der Wand zeigen. */
   | { t: 'hall' };
 /** Handy-Scan: Streifenmuster anfordern (-1 beendet), Umriss auf der Wand zeigen, Fläche übernehmen. */
@@ -39,6 +40,8 @@ export type ToPhone =
   /** `person` ist der vergebene Name, bei Doppelten mit Nummer; das Handy merkt ihn sich. */
   | { t: 'you'; name: string; person: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean; paused: boolean; game: GameId }
   | { t: 'stats'; board: Board }
+  /** Laden in der Bauzeit von „Welle“; `left` sind Sekunden bis zur nächsten Welle. */
+  | { t: 'shop'; open: boolean; left: number; wave: number; money: number; ready: boolean; carry: boolean; offers: Offer[] }
   /** Dieselbe Person spielt in einem anderen Tab weiter. */
   | { t: 'replaced' }
   | { t: 'full' }
@@ -53,9 +56,9 @@ export type ControllerId = 1 | 2 | 3;
 export type Pad = 'jump' | 'shoot';
 export type Phase = 'lobby' | 'countdown' | 'play' | 'won';
 
-export const GAME_IDS = ['climb', 'brawl', 'tanks'] as const;
+export const GAME_IDS = ['climb', 'brawl', 'tanks', 'wave'] as const;
 export type GameId = (typeof GAME_IDS)[number];
-export const GAME_NAMES: Record<GameId, string> = { climb: 'Regalklettern', brawl: 'Möbelkrieg', tanks: 'Panzerschlacht' };
+export const GAME_NAMES: Record<GameId, string> = { climb: 'Regalklettern', brawl: 'Möbelkrieg', tanks: 'Panzerschlacht', wave: 'Welle' };
 
 /** Ein Wert, den ein Spiel je Runde mit `Arena.mark` meldet und der in Rangliste und Rekorden auftaucht. */
 export interface StatDef {
@@ -83,6 +86,11 @@ export const GAME_STATS: Record<GameId, StatDef[]> = {
   tanks: [
     { key: 'kills', record: 'Meiste Panzer zerstört', column: 'Kills', mode: 'sum' },
     { key: 'direct', record: 'Meiste Volltreffer', column: 'Volltreffer', mode: 'sum' },
+  ],
+  wave: [
+    { key: 'kills', record: 'Meiste Maschinen zerlegt', column: 'Kills', mode: 'sum' },
+    { key: 'wave', record: 'Meiste Wellen geschafft', column: 'Welle', mode: 'max' },
+    { key: 'helps', record: 'Meiste Wiederbelebungen', mode: 'sum' },
   ],
 };
 export interface BoardRow { rank: number; name: string; me: boolean; style: number; score: number; rounds: number; wins: number; values: Record<string, number> }
@@ -131,6 +139,11 @@ export function readPhone(raw: unknown): FromPhone | null {
   if (m.t === 'game') {
     const id = GAME_IDS.find((g) => g === m.id);
     return id ? { t: 'game', id } : null;
+  }
+  if (m.t === 'ready') return { t: 'ready' };
+  if (m.t === 'buy') {
+    const good = GOODS.find((g) => g.id === m.id);
+    return good ? { t: 'buy', id: good.id } : null;
   }
   if (m.t === 'name') {
     const name = cleanName(m.name);

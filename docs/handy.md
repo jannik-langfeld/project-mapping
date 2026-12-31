@@ -8,6 +8,7 @@
 | `net/phone.css`, `net/art.ts` | Look am Handy: Farben, Formen, Animationen; Symbole, Figuren, Hintergrund |
 | `net/hall.ts` | Bestenliste: Treppchen, Ranglisten, Rekorde |
 | `net/menu.ts` | Menü am Handy (Pause, Ende, Statistik, Spiel, Steuerung) und Namenseingabe |
+| `net/shop.ts` | Laden in der Bauzeit von Welle; das Handy schickt nur die Kennung der Ware, geprüft wird im Beamerfenster |
 | `net/pads.ts` | Controller 2 und 3 (`createDeck`), Sprunggeste (`Lift`), Neigung (`leanOf`) |
 | `net/qr.ts` | QR-Code |
 

@@ -40,7 +40,7 @@ export function suggestLevel(map: RoomMap, aspect: number, size: number, density
   const taken: Vec2[] = [];
 
   for (const group of ['help', 'move', 'enemy', 'danger', 'world'] as const) {
-    const types = ELEMENT_TYPES.filter((t) => infoOf(t).group === group && t !== 'start')
+    const types = ELEMENT_TYPES.filter((t) => infoOf(t).group === group && t !== 'start' && t !== 'reactor')
       .map((t) => ({ t, r: random() + (t === 'heal' || t === 'trampoline' ? 1 : 0) }))
       .sort((a, b) => b.r - a.r).map((v) => v.t);
     const count = Math.max(1, Math.round(AMOUNT[density][group] * Math.min(1.4, Math.max(0.5, area))));

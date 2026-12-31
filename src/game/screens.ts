@@ -6,11 +6,12 @@ import { onPanel, type PanelId, type Panels } from './hud';
 import { showValue } from './stats';
 import { chip, fade, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from './style';
 import type { Tanks } from './tanks';
+import type { Wave } from './wave';
 import { VIRTUAL_HEIGHT } from '../model';
 import { GAME_NAMES, GAME_STATS, type Board } from '../net/protocol';
 import { drawQr } from '../net/qr';
 
-type Game = Climb | Brawl | Tanks;
+type Game = Climb | Brawl | Tanks | Wave;
 const FONT = "'Oxanium', 'Bahnschrift', 'Segoe UI', system-ui, sans-serif";
 const CYAN = '#22e0ff';
 const SOFT = '#a9c4e6';
@@ -18,7 +19,7 @@ const COUNT: Record<number, string> = { 1: STYLE.danger, 2: STYLE.gold, 3: CYAN 
 const WORDS: [string, string][] = [...Object.entries(COUNT), ['LOS!', STYLE.heal]];
 
 const font = (px: number): string => `700 ${px}px ${FONT}`;
-function say(ctx: Ctx, words: string, x: number, y: number, px: number, color = '#fff', align: CanvasTextAlign = 'center'): void {
+export function say(ctx: Ctx, words: string, x: number, y: number, px: number, color = '#fff', align: CanvasTextAlign = 'center'): void {
   ctx.font = font(px);
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
@@ -30,12 +31,12 @@ function say(ctx: Ctx, words: string, x: number, y: number, px: number, color = 
   ctx.fillText(words, x, y);
 }
 /** Größte Schrift bis `px`, mit der die Worte in `width` passen. */
-function fit(ctx: Ctx, words: string, px: number, width: number): number {
+export function fit(ctx: Ctx, words: string, px: number, width: number): number {
   ctx.font = font(px);
   return Math.min(px, (px * width) / Math.max(1, ctx.measureText(words).width));
 }
 /** Schrift mit Leuchten, nur für vorgezeichnete Bilder: Weichzeichnen ist teuer. */
-function shine(ctx: Ctx, words: string, x: number, y: number, px: number, color: string, k: number): void {
+export function shine(ctx: Ctx, words: string, x: number, y: number, px: number, color: string, k: number): void {
   ctx.save();
   ctx.shadowColor = color;
   ctx.shadowBlur = px * 0.35 * k;
@@ -45,7 +46,7 @@ function shine(ctx: Ctx, words: string, x: number, y: number, px: number, color:
   ctx.restore();
 }
 /** Dunkle Tafel mit abgeschrägten Ecken und leuchtender Kante. */
-function frame(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, cut = 14): void {
+export function frame(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, cut = 14): void {
   const shape = chip(x, y, w, h, cut);
   ctx.fillStyle = 'rgba(7,10,18,.86)';
   ctx.fill(shape);
@@ -64,7 +65,7 @@ function frame(ctx: Ctx, x: number, y: number, w: number, h: number, color: stri
  * Ein vorgezeichnetes Bild. Es entsteht nur neu, wenn sich `key` oder die Auflösung ändert;
  * jedes weitere Bild kostet nur ein Kopieren, egal wie aufwändig es aussieht.
  */
-class Sprite {
+export class Sprite {
   private canvas = document.createElement('canvas');
   private key = '';
   private k = 0;
@@ -91,7 +92,7 @@ class Sprite {
 }
 
 /** Schwung am Ende der Bewegung, von 0 nach 1. */
-const ease = (k: number): number => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
+export const ease = (k: number): number => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
 
 export interface LobbyInfo { url: string; ready: boolean; error: string }
 
@@ -250,7 +251,8 @@ export class Screens {
       if (next) this.at(ctx, game, panels, 'message', () => this.pop(ctx, next[0], next[1], 1, 0));
       return;
     }
-    this.at(ctx, game, panels, 'score', () => this.drawScore(ctx, game, t));
+    // Welle hat eigene Anzeigen, siehe `wave-hud.ts`.
+    if (game.id !== 'wave') this.at(ctx, game, panels, 'score', () => this.drawScore(ctx, game, t));
     if (game.id === 'tanks' && game.active && game.phase === 'play') this.at(ctx, game, panels, 'turn', () => this.drawTurn(ctx, game));
     if (scene === 'pause') {
       // Eine einzelne dunkle Fläche; das Spiel steht, es bleibt also genug Zeit.
@@ -276,7 +278,7 @@ export class Screens {
   }
 
   // ---------- Während des Spiels ----------
-  private drawScore(ctx: Ctx, game: Game, t: number): void {
+  private drawScore(ctx: Ctx, game: Exclude<Game, Wave>, t: number): void {
     const max = game.id === 'climb' ? game.level.rules.stars : game.id === 'brawl' ? game.level.rules.lives : game.level.rules.tankLives;
     const pitch = Math.min(38, 300 / max);
     const w = Math.max(190, max * pitch + 44);
@@ -371,7 +373,7 @@ export class Screens {
     this.pop(ctx, String(n), color, 0.8 + 0.45 * (1 - ease(k * 3)), 1);
     ctx.restore();
     ctx.translate(0, 196);
-    const goal = game.id === 'climb' ? `Hol dir ${game.level.rules.stars} Sterne` : 'Der Letzte gewinnt';
+    const goal = game.id === 'climb' ? `Hol dir ${game.level.rules.stars} Sterne` : game.id === 'wave' ? 'Beschützt gemeinsam den Reaktor' : 'Der Letzte gewinnt';
     this.goal.draw(ctx, goal, 760, 90, (c) => {
       frame(c, -340, -34, 680, 68, CYAN, 16);
       say(c, goal, 0, 2, fit(c, goal, 40, 620));

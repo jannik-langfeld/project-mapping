@@ -2,6 +2,7 @@ import Peer, { type DataConnection } from 'peerjs';
 import { el } from '../dom';
 import { createJoin, createMenu } from './menu';
 import { icon } from './art';
+import { createShop } from './shop';
 import { createDeck, isTurned } from './pads';
 import { brokerOptions, cleanName, INPUT_CHANNEL, PEER_PREFIX, type ControllerId, type FromPhone, type PhoneAction, type ToPhone } from './protocol';
 
@@ -96,6 +97,8 @@ export function startPhone(code: string): void {
       navigator.vibrate?.(m.ms);
       // Das iPhone kann im Browser nicht vibrieren, dort blitzt der Rand auf.
       flash.animate({ opacity: [1, 0] }, 120 + m.ms);
+    } else if (m.t === 'shop') {
+      shop.update(m);
     } else if (m.t === 'stats') {
       menu.stats(m.board);
     } else if (m.t === 'replaced') {
@@ -180,6 +183,8 @@ export function startPhone(code: string): void {
     rename: () => { document.body.classList.add('naming'); join.show(person, true); },
   });
   open.onclick = menu.toggle;
+  const shop = createShop((action) => act(action), () => { deck.release(); rest(); });
+  open.before(shop.button);
   const join = createJoin((wish) => {
     const next = cleanName(wish);
     if (!next) return;
@@ -191,7 +196,7 @@ export function startPhone(code: string): void {
     if (peer) act({ t: 'name', name: person });
     else connect();
   });
-  document.body.append(flash, deck.node, menu.node, join.node);
+  document.body.append(flash, deck.node, shop.node, menu.node, join.node);
 
   const useController = (id: ControllerId): void => {
     deck.release();
