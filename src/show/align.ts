@@ -1,4 +1,5 @@
 import { apply, invert, squareToQuad, isConvex, type Mat3, type Vec2 } from '../geometry';
+import { movePoints } from '../map/edit';
 import type { RoomMap } from '../model';
 
 const multiply = (a: Mat3, b: Mat3): Mat3 =>
@@ -7,11 +8,11 @@ const area = (a: Vec2, b: Vec2, c: Vec2): number => (b.x - a.x) * (c.y - a.y) - 
 
 /**
  * Sucht bis zu vier Ecken, die weit auseinander liegen und sich an der Wand wiederfinden lassen.
- * Die Ecken eines Kreises gibt es dort nicht, deshalb zählen sie nur, wenn sonst zu wenige da sind.
+ * Die Ecken eines Kreises oder einer fertigen Form gibt es dort nicht, deshalb zählen sie nur, wenn sonst zu wenige da sind.
  */
 export function landmarks(map: RoomMap): Vec2[] {
   const real = map.surfaces.filter((s) => s.role !== 'step');
-  let points = real.filter((s) => s.kind !== 'ellipse').flatMap((s) => s.points);
+  let points = real.filter((s) => s.kind !== 'ellipse' && s.kind !== 'shape').flatMap((s) => s.points);
   if (points.length < 4) points = real.flatMap((s) => s.points);
   if (points.length < 4) return [];
   // Je Richtung die äußerste Ecke; so entsteht ein großes, nach außen gewölbtes Viereck.
@@ -70,7 +71,7 @@ export function moveMap(map: RoomMap, move: (p: Vec2) => Vec2): RoomMap {
   const inside = (p: Vec2): Vec2 => { const o = move(p); return { x: keep(o.x), y: keep(o.y) }; };
   return {
     ...map,
-    surfaces: map.surfaces.map((s) => ({ ...s, points: s.points.map(move) })),
+    surfaces: map.surfaces.map((s) => ({ ...s, ...movePoints(s, move) })),
     elements: map.elements.map((e) => ({ ...e, ...inside(e) })),
     field: isWhole(map.field) ? map.field : map.field.map(inside),
     panels: Object.fromEntries(Object.entries(map.panels).map(([id, p]) => [id, { ...p, ...inside(p) }])) as RoomMap['panels'],

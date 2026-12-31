@@ -20,6 +20,11 @@ Beim nächsten Mal steht der Beamer anders? **Raum neu anpassen** zeigt vier Mar
 | Umschalt beim Ziehen | feine Bewegung |
 | Strg+Z / Strg+Y | rückgängig / wiederholen |
 | Strg+D | duplizieren |
+| Strg+C / Strg+V | kopieren und einfügen, auch in einem anderen Raum |
+| Strg+A | alle Flächen auswählen |
+| Mausrad, + und − | an der Mausposition zoomen. Auf leerer Stelle ziehen verschiebt den Ausschnitt |
+| F / 0 | Auswahl groß zeigen / ganzes Bild |
+| Alt halten | kurz ohne Einrasten ziehen |
 | Entf | löschen |
 | B | Beamerbild schwarz |
 | P | eigenes Programm abspielen oder anhalten |
@@ -32,6 +37,16 @@ Räume speichert der Browser automatisch. **Sichern** legt eine Kopie samt Progr
 - **Eigene Bilder, Videos und Texte:** rechts unter **Eigenes**. Texte können Uhrzeit, Datum und Countdowns zeigen. Bilder und Videos bleiben auf dem Laptop.
 - **Musik:** links **Mikrofon** (Musik im Raum) oder **Laptop-Ton** wählen. Bei Laptop-Ton im Fenster **Gesamter Bildschirm** nehmen und den Ton einschalten. **Reaktion auf Musik** stellt ein, wie stark eine Fläche mitgeht.
 - **Mein Programm:** Sieht der Raum gut aus, hält **+ Szene** ihn fest. Noch einmal klicken, umgestalten, fertig ist die nächste Szene. Jede Szene hat Dauer und Übergang, und die Flächen können nacheinander wechseln. Die Balken darunter bestimmen, wann jede Fläche in der Szene leuchtet. **Wechsel im Takt** wartet auf den nächsten Schlag der Musik.
+
+### Genau und frei zeichnen
+
+- **Zoom:** Mit dem Mausrad vergrößerst du nur die Vorschau. Das Bild an der Wand bleibt, wie es ist, und ein feines Fadenkreuz zeigt dort, wo du gerade bist.
+- **Malen:** Umriss mit gedrückter Maustaste nachfahren. Sobald er sich schließt, wird er zur Fläche. Danach helfen per Rechtsklick **Glätten** und **Begradigen**.
+- **Fertige Formen:** Stern, Herz, Bogen, Rahmen, Ring und mehr stehen als kleine Symbole unter den Werkzeugen. Ihre vier Ecken passt du an wie bei einem Viereck.
+- **Runde Kanten:** Den kleinen Ring in der Mitte einer Kante ziehen.
+- **Rechtsklick** auf eine Fläche, in der Vorschau oder in der Liste: umbenennen, drehen, spiegeln, vergrößern, Form wechseln, kopieren und mehr. Auf einer Ecke oder Kante bietet er auch Punkte einfügen und löschen.
+- **In Fächer teilen:** Ein Viereck auf das ganze Regal ziehen und in Fächer zerlegen, die Perspektive stimmt in jedem Fach.
+- **Loch:** Eine kleinere Fläche auf eine größere legen und per Rechtsklick **Als Loch** ausstanzen, etwa für ein Bild oder Fenster. Im Spiel bleibt das Möbel dort fest.
 
 ### Flächen mit dem Handy scannen
 
