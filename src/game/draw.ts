@@ -1,6 +1,5 @@
-import { nameOf, PLAYER_STYLES, RADIUS, type Player } from './arena';
+import { PLAYER_STYLES, RADIUS, type Player } from './arena';
 import { GRENADE_SPEED, lookDirection, WEAPONS, type Brawl, type Fighter } from './brawl';
-import type { Climb } from './climb';
 import type { Level, Zone } from './level';
 import { text } from './text';
 import { chip, fade, flame, glow, lamp, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from './style';
@@ -13,8 +12,24 @@ const trace = (ctx: Ctx, z: Zone): void => {
   ctx.closePath();
 };
 
-/** Zeichnet das Level in virtuellen Pixeln; der Aufrufer stellt die Skalierung ein. */
-export function drawLevel(ctx: Ctx, level: Level, size: number, t: number, marks = false): void {
+/** Fertig gemalte Teile des Levels je Zeichenfläche. */
+const painted = new WeakMap<object, { level: Level; size: number; width: number; height: number; image: ImageBitmap }>();
+function backdrop(ctx: Ctx, level: Level, size: number): ImageBitmap {
+  const { width, height } = ctx.canvas;
+  const old = painted.get(ctx.canvas);
+  if (old && old.level === level && old.size === size && old.width === width && old.height === height) return old.image;
+  old?.image.close();
+  const c = new OffscreenCanvas(width, height);
+  const g = c.getContext('2d')!;
+  g.scale(width / level.width, height / level.height);
+  paintLevel(g as unknown as Ctx, level, size);
+  const image = c.transferToImageBitmap();
+  painted.set(ctx.canvas, { level, size, width, height, image });
+  return image;
+}
+
+/** Was sich während des Spiels nie bewegt: Rand, Kanten der Möbel, Bretter und Stufen. */
+function paintLevel(ctx: Ctx, level: Level, size: number): void {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = fade(STYLE.edge, 0.3);
@@ -28,6 +43,33 @@ export function drawLevel(ctx: Ctx, level: Level, size: number, t: number, marks
     ctx.fill(shape);
     neon(ctx, shape, fade(STYLE.edge, 0.55), 2, false);
   }
+  for (const p of level.platforms) {
+    const edge = poly([p.a.x, p.a.y, p.b.x, p.b.y], false);
+    if (!p.helper) {
+      neon(ctx, edge, STYLE.edge, 4);
+      continue;
+    }
+    // Stufen und Hilfslinien sind Energiestege zwischen zwei Haltern.
+    ctx.globalAlpha = 0.75;
+    neon(ctx, edge, STYLE.step, 4 * size);
+    ctx.globalAlpha = 1;
+    const angle = Math.atan2(p.b.y - p.a.y, p.b.x - p.a.x);
+    for (const [end, s] of [[p.a, 1], [p.b, -1]] as const) {
+      ctx.save();
+      ctx.translate(end.x, end.y);
+      ctx.rotate(angle);
+      ctx.scale(s * size, size);
+      plate(ctx, poly([0, -3, 13, -3, 9, 10, 0, 6]), -3, 10, STYLE.step);
+      ctx.restore();
+    }
+  }
+}
+
+/** Zeichnet das Level in virtuellen Pixeln über die ganze Zeichenfläche; der Aufrufer stellt die Skalierung ein. */
+export function drawLevel(ctx: Ctx, level: Level, size: number, t: number, marks = false): void {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.drawImage(backdrop(ctx, level, size), 0, 0, level.width, level.height);
   for (const z of level.lava) {
     const shape = outline(z);
     ctx.save();
@@ -61,27 +103,18 @@ export function drawLevel(ctx: Ctx, level: Level, size: number, t: number, marks
     ctx.restore();
     neon(ctx, outline(z), on ? '#a98bff' : '#a98bff55', 3.5, on);
   });
+  // Die Stufen atmen: ein heller Strich über dem gemalten Steg.
+  ctx.strokeStyle = '#a5d6ff';
+  ctx.lineWidth = 3 * size;
   for (const p of level.platforms) {
-    const edge = poly([p.a.x, p.a.y, p.b.x, p.b.y], false);
-    if (!p.helper) {
-      neon(ctx, edge, STYLE.edge, 4);
-      continue;
-    }
-    // Stufen und Hilfslinien sind Energiestege zwischen zwei Haltern.
-    const beat = 0.8 + 0.2 * Math.sin(t * 3 + p.a.x);
-    ctx.globalAlpha = beat;
-    neon(ctx, edge, STYLE.step, 4 * size);
-    ctx.globalAlpha = 1;
-    const angle = Math.atan2(p.b.y - p.a.y, p.b.x - p.a.x);
-    for (const [end, s] of [[p.a, 1], [p.b, -1]] as const) {
-      ctx.save();
-      ctx.translate(end.x, end.y);
-      ctx.rotate(angle);
-      ctx.scale(s * size, size);
-      plate(ctx, poly([0, -3, 13, -3, 9, 10, 0, 6]), -3, 10, STYLE.step);
-      ctx.restore();
-    }
+    if (!p.helper) continue;
+    ctx.globalAlpha = 0.3 + 0.3 * Math.sin(t * 3 + p.a.x);
+    ctx.beginPath();
+    ctx.moveTo(p.a.x, p.a.y);
+    ctx.lineTo(p.b.x, p.b.y);
+    ctx.stroke();
   }
+  ctx.globalAlpha = 1;
   if (marks) drawLost(ctx, level, size, t);
 }
 
@@ -207,32 +240,6 @@ export function drawParticles(ctx: Ctx, list: Particle[]): void {
   ctx.restore();
 }
 
-export function drawScores(ctx: Ctx, game: Climb): void {
-  const { stars } = game.level.rules;
-  const gap = stars * 40 + 50;
-  const x0 = -((game.players.length - 1) * gap) / 2;
-  game.players.forEach((p, i) => {
-    const { color } = PLAYER_STYLES[p.style];
-    const x = x0 + i * gap;
-    for (let k = 0; k < stars; k++) {
-      const cell = ngon(x + (k - (stars - 1) / 2) * 40, 0, 15, 6, Math.PI / 2);
-      ctx.fillStyle = k < p.score ? color : 'rgba(0,0,0,.6)';
-      ctx.fill(cell);
-      neon(ctx, cell, k < p.score ? color : fade(color, 0.5), 2, k < p.score);
-    }
-  });
-}
-
-/** Ein Leben: schräge Energiezelle, verbraucht nur noch als Umriss. */
-function drawCell(ctx: Ctx, x: number, y: number, color: string, full: boolean): void {
-  const cell = poly([x - 13, y - 19, x + 21, y - 19, x + 13, y + 19, x - 21, y + 19]);
-  ctx.fillStyle = full ? fade(color, 0.8) : 'rgba(0,0,0,.6)';
-  ctx.fill(cell);
-  neon(ctx, cell, full ? color : fade(color, 0.4), 2, full);
-  if (!full) return;
-  ctx.fillStyle = 'rgba(255,255,255,.55)';
-  ctx.fill(poly([x - 11, y - 15, x + 16, y - 15, x + 14.5, y - 8, x - 12.5, y - 8]));
-}
 const cross = (x: number, y: number, r: number): Path2D => {
   const a = r * 0.34;
   return poly([x - a, y - r, x + a, y - r, x + a, y - a, x + r, y - a, x + r, y + a, x + a, y + a, x + a, y + r, x - a, y + r, x - a, y + a, x - r, y + a, x - r, y - a, x - a, y - a]);
@@ -385,17 +392,6 @@ export function drawBattle(ctx: Ctx, game: Brawl, t: number): void {
   }
 }
 
-export function drawLives(ctx: Ctx, game: Brawl | Tanks): void {
-  const max = game.id === 'brawl' ? game.level.rules.lives : game.level.rules.tankLives;
-  const gap = max * 52 + 74;
-  const x0 = -((game.players.length - 1) * gap) / 2;
-  game.players.forEach((p, i) => {
-    for (let k = 0; k < max; k++) {
-      drawCell(ctx, x0 + i * gap + (k - (max - 1) / 2) * 52, 0, PLAYER_STYLES[p.style].color, k < p.lives);
-    }
-  });
-}
-
 function drawTank(ctx: Ctx, p: Tank, size: number): void {
   const r = RADIUS * size;
   const { color } = PLAYER_STYLES[p.style];
@@ -500,15 +496,4 @@ export function drawTanks(ctx: Ctx, game: Tanks, t: number): void {
     plate(ctx, ngon(s.x, s.y, r * k, 8), s.y - r * k, s.y + r * k, PLAYER_STYLES[s.owner.style].color, STYLE.dark);
     lamp(ctx, s.x, s.y, r * k * 0.4, SHELLS[s.id].color);
   }
-}
-
-/** Wer dran ist, Restzeit und Wind, um den Ursprung herum. */
-export function drawTurn(ctx: Ctx, game: Tanks): void {
-  const { active } = game;
-  if (game.phase !== 'play' || !active) return;
-  const { color } = PLAYER_STYLES[active.style];
-  text(ctx, `${nameOf(active)} ist dran  ${Math.max(0, Math.ceil(game.turnTime))}`, 0, -24, 40, color);
-  if (!game.wind) return text(ctx, 'kein Wind', 0, 24, 28, '#a9d8ff');
-  const strength = Math.abs(game.wind) / 36;
-  text(ctx, `Wind ${game.wind > 0 ? '→' : '←'} ${strength}`, 0, 24, 30, '#a9d8ff');
 }

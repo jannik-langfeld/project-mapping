@@ -2,12 +2,12 @@
 
 | Befehl | Prüft | Dauer |
 | --- | --- | --- |
-| `npm test` | Rechnen, Regeln, Protokoll (`core`, `game`, `level` und `scan.test.ts`) | unter 1 s |
+| `npm test` | Rechnen, Regeln, Protokoll (`core`, `game`, `level`, `scan` und `show.test.ts`) | unter 1 s |
 | `npm run build` | Typen und die fertige Datei | wenige Sekunden |
-| `npm run e2e` | Browser mit simulierten Handys, vorher bauen | etwa 100 s |
+| `npm run e2e` | Browser mit simulierten Handys, vorher bauen | etwa 150 s |
 | `npm run e2e -- krieg` | nur einen Ablauf | 5 bis 20 s |
 
-Abläufe in `test/e2e/run.mjs`: `controller` (alle drei Controller, mehrere Finger, quer und gedreht), `klettern` (Beitritt, volles Spiel, Neuladen), `editor` (Level-Editor samt Ziehen und Runde), `elemente` (alle Elemente auf einem Bild), `menue` (Name, Vollbild, Pause, Statistik, zweiter Tab), `statistik` (Runde bis zum Ende zählt), `krieg` (Tastatur gegen Computer), `panzer` (Zugwechsel), `scan` (Handy-Scan mit nachgebauter Kamera). Aufbau und Hilfen für Handys stehen in `setup.mjs`. Webseite und Vermittler startet der Test selbst. Bilder liegen in `/tmp/project-mapping-shots`, änderbar mit `SHOTS`.
+Abläufe in `test/e2e/run.mjs`: `controller` (alle drei Controller, mehrere Finger, quer und gedreht), `klettern` (Beitritt, volles Spiel, Neuladen), `editor` (Level-Editor samt Ziehen und Runde), `elemente` (alle Elemente auf einem Bild), `menue` (Name, Vollbild, Pause, Statistik, zweiter Tab), `statistik` (Runde bis zum Ende zählt), `krieg` (Tastatur gegen Computer), `panzer` (Zugwechsel), `scan` (Handy-Scan mit nachgebauter Kamera), `animationen` (jede Animation auf einem Bild, meldet kaputte Shader), `bedienung` (Bilder vom Bedienfenster; im Spiel darf dort keine Daueranimation laufen), `show` (Ebenen, Medien, Programm, Musik, Neuanpassen), `tempo` (misst Rechenzeit und Zeichenbefehle je Bild in einem vollen Level, allein laufen lassen; vor und nach Änderungen am Zeichnen vergleichen). Aufbau und Hilfen für Handys stehen in `setup.mjs`. Webseite und Vermittler startet der Test selbst. Bilder liegen in `/tmp/project-mapping-shots`, änderbar mit `SHOTS`.
 
 Playwright ist absichtlich keine Abhängigkeit und muss auf dem Rechner vorhanden sein. Die GitHub-Prüfung führt nur `npm test` und den Bau aus, also `e2e` vor dem Push selbst starten.
 
@@ -17,4 +17,4 @@ Push auf `main` → `.github/workflows/pages.yml` prüft, baut und stellt auf Gi
 
 ## Nicht simulierbar
 
-Echte Handys im WLAN, die Handykamera vor dem echten Beamer (Belichtung, Flimmern, Schärfe), Sensoren am iPhone, der öffentliche PeerJS-Dienst und die Verzögerung am Beamer. Das nach Änderungen daran ausdrücklich als ungetestet melden.
+Echte Handys im WLAN, die Handykamera vor dem echten Beamer (Belichtung, Flimmern, Schärfe), Sensoren am iPhone, der Laptop-Ton (Bildschirmfreigabe) und echte Musik, der öffentliche PeerJS-Dienst und die Verzögerung am Beamer. Das nach Änderungen daran ausdrücklich als ungetestet melden.

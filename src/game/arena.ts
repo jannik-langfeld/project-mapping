@@ -70,7 +70,7 @@ export interface Controls {
 }
 export const IDLE: Controls = { x: 0, jump: false, jumps: -1, aim: 0, dir: null, controller: 1, trigger: false, shots: -1 };
 
-export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn' | 'kill';
+export type Effect = 'star' | 'stomp' | 'burn' | 'portal' | 'jump' | 'win' | 'shot' | 'hit' | 'boom' | 'pickup' | 'out' | 'turn';
 export interface GameEvent<P extends Player = Player> { type: Effect; x: number; y: number; player: P | null }
 
 /** Gemeinsame Grundlage der Spiele: Mitspieler, Laufen, Springen, Plattformen, Portale und Rundenablauf. */
@@ -80,9 +80,18 @@ export abstract class Arena<P extends Player = Player> {
   timer = 0;
   /** Angehalten: Nichts bewegt sich, auch die Uhren stehen. */
   paused = false;
+  /** Was jeder in dieser Runde geschafft hat, je Kennung. Welche Werte zählen, steht in `GAME_STATS`. */
+  marks = new Map<string, Record<string, number>>();
+  /** Gespielte Sekunden dieser Runde ohne Countdown und Pausen. */
+  protected elapsed = 0;
   winner: P | null = null;
   events: GameEvent<P>[] = [];
 
+  /**
+   * Alle spielen gemeinsam gegen Maschinen: Dann gewinnen oder verlieren alle zusammen, und Runden allein zählen voll.
+   * Das Ende meldet das Ereignis `win`, verloren ohne `player`.
+   */
+  readonly coop: boolean = false;
   /** Allein spielt man in diesem Spiel gegen den Computer. */
   protected withBot = false;
   /** Elemente aus dem Level spielen mit. */
@@ -171,9 +180,19 @@ export abstract class Arena<P extends Player = Player> {
     this.phase = 'countdown';
     this.timer = 3;
     this.winner = null;
+    this.elapsed = 0;
+    this.marks = new Map(this.players.map((p) => [p.token, {}]));
     this.prepare();
     this.machines = null;
     this.players.forEach((p) => { p.score = 0; p.power = null; this.spawn(p); });
+  }
+
+  /** Meldet einen Wert für die Statistik; gezählt wird nur in der laufenden Runde. */
+  protected mark(p: P, key: string, n = 1): void {
+    if (this.phase !== 'play') return;
+    const own = this.marks.get(p.token) ?? {};
+    own[key] = (own[key] ?? 0) + n;
+    this.marks.set(p.token, own);
   }
 
   toLobby(): void {
@@ -221,12 +240,14 @@ export abstract class Arena<P extends Player = Player> {
   /** Rechnet in festen kleinen Schritten, damit Sprünge bei jeder Bildrate gleich hoch sind. */
   update(seconds: number): void {
     if (this.paused) return;
-    const steps = Math.max(1, Math.ceil(Math.min(seconds, 0.1) * 120));
+    // Der kleine Abzug hält es bei 60 Hz bei zwei Schritten, sonst wechselt es durch Rundung zwischen zwei und drei.
+    const steps = Math.max(1, Math.ceil(Math.min(seconds, 0.1) * 120 - 0.05));
     for (let i = 0; i < steps; i++) this.step(Math.min(seconds, 0.1) / steps);
   }
 
   private step(dt: number): void {
     this.timer = Math.max(0, this.timer - dt);
+    if (this.phase === 'play') this.elapsed += dt;
     if (this.phase === 'countdown' && this.timer === 0) {
       this.phase = 'play';
       this.begin();

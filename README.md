@@ -12,6 +12,8 @@ Projection Mapping für zuhause: Flächen im Raum markieren und mit dem Beamer a
 4. Fläche aufziehen und die Ecken schieben, während du auf die Wand schaust.
 5. Animation aussuchen oder mit einer Stimmung alles auf einmal einrichten.
 
+Beim nächsten Mal steht der Beamer anders? **Raum neu anpassen** zeigt vier Marken. Zieh sie auf die echten Ecken, alle Flächen wandern mit.
+
 | Taste | Wirkung |
 | --- | --- |
 | Pfeiltasten | Ecke oder Fläche genau verschieben, mit Umschalt in größeren Schritten |
@@ -20,8 +22,16 @@ Projection Mapping für zuhause: Flächen im Raum markieren und mit dem Beamer a
 | Strg+D | duplizieren |
 | Entf | löschen |
 | B | Beamerbild schwarz |
+| P | eigenes Programm abspielen oder anhalten |
 
-Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
+Räume speichert der Browser automatisch. **Sichern** legt eine Kopie samt Programm und Bildern an.
+
+### Eigene Show gestalten
+
+- **Ebenen:** **+ Ebene** legt noch etwas über die Fläche, zum Beispiel Funken oder Schrift. Als **Schablone** füllt die Animation darunter nur die Buchstaben.
+- **Eigene Bilder, Videos und Texte:** rechts unter **Eigenes**. Texte können Uhrzeit, Datum und Countdowns zeigen. Bilder und Videos bleiben auf dem Laptop.
+- **Musik:** links **Mikrofon** (Musik im Raum) oder **Laptop-Ton** wählen. Bei Laptop-Ton im Fenster **Gesamter Bildschirm** nehmen und den Ton einschalten. **Reaktion auf Musik** stellt ein, wie stark eine Fläche mitgeht.
+- **Mein Programm:** Sieht der Raum gut aus, hält **+ Szene** ihn fest. Noch einmal klicken, umgestalten, fertig ist die nächste Szene. Jede Szene hat Dauer und Übergang, und die Flächen können nacheinander wechseln. Die Balken darunter bestimmen, wann jede Fläche in der Szene leuchtet. **Wechsel im Takt** wartet auf den nächsten Schlag der Musik.
 
 ### Flächen mit dem Handy scannen
 
@@ -31,7 +41,7 @@ Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
 4. Auf dem Foto ein Möbel oder Bild antippen. Der Umriss erscheint auch auf der Wand, die Ecken lassen sich ziehen.
 5. **Übernehmen**. Danach das nächste Möbel antippen oder am Laptop auf **Fertig** klicken.
 
-Steht der Beamer anders, muss neu gescannt werden.
+Steht der Beamer anders, hilft **Raum neu anpassen** oder ein neuer Scan.
 
 ## Spielen
 
@@ -45,9 +55,11 @@ Steht der Beamer anders, muss neu gescannt werden.
 
 Der Controller läuft im Vollbild. Nur auf dem iPhone geht das im Browser nicht.
 
-Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Statistik zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. In Möbelkrieg und Panzerschlacht wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
+Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Bestenliste zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. In Möbelkrieg und Panzerschlacht wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
 
 Die Statistik gehört zum Namen und liegt im Browser des Laptops. Wer wieder mit demselben Namen spielt, zählt weiter, auch mit einem anderen Handy. Abgebrochene Runden zählen nicht.
+
+Die **Bestenliste** zeigt die Besten über alle Spiele, eine Rangliste je Spiel und die Rekorde. „An der Wand zeigen“ bringt sie zwischen den Runden auf den Beamer. Punkte: 1 fürs Mitspielen, bei Sieg 2 je Gegner dazu, gegen den Computer 1 nur für den Sieg.
 
 ### Level bauen
 
