@@ -13,7 +13,7 @@ export interface Frame {
   map: RoomMap;
   black: boolean;
   /** Ausgewählte Fläche mit Griffen, damit man beim Schieben auf die Wand schauen kann. */
-  guide: { surface: string; corner: number | null } | null;
+  guide: { surface: string; corner: number | null; fine: boolean } | null;
   /** Mauszeiger als Kreuz auf der Wand. */
   pointer: { x: number; y: number } | null;
   /** Gesetzt im Spielemodus. */

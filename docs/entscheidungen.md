@@ -22,6 +22,8 @@
 | Anzeigen frei platzierbar | ausdrücklich gewünscht, auch außerhalb des Spielfelds |
 | Handy-Scan rechnet auf dem Handy | kein Video übers Netz, nur vier Ecken gehen zum Beamer |
 | Programm aus Szenen statt Programmiersprache | ohne Code bedienbar, eine Szene ist ein Schnappschuss des Raums |
+| Zoom nur am Laptop | die Wand muss genau zu den Möbeln passen, dort hilft stattdessen ein feines Fadenkreuz |
+| Fertige Formen haben vier Ecken | so lassen sie sich wie ein Viereck perspektivisch anpassen, Umwandeln in freie Form geht immer |
 - **Look der Spiele:** düsteres Sci-Fi, dunkles Metall mit Neonkanten, nichts Kindliches (Wunsch von Patrick). Nur Leuchtendes trägt die Form, denn Schwarz ist am Beamer unsichtbar.
 
 ## Offen

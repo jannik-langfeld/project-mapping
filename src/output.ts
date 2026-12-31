@@ -173,7 +173,7 @@ export function startOutput(): void {
     const { guide, pointer } = frame;
     if (frame.marks) return drawMarks(ctx, frame.marks, ratio);
     const active = guide && frame.map.surfaces.find((s) => s.id === guide.surface);
-    if (active) drawGuide(ctx, active, { active: true, corner: guide.corner, ratio });
+    if (active) drawGuide(ctx, active, { active: true, corner: guide.corner, fine: guide.fine, ratio });
     if (pointer) drawCross(ctx, pointer, ratio);
   };
   requestAnimationFrame(loop);

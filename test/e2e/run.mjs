@@ -683,6 +683,132 @@ const shows = {
 };
 Object.assign(scenarios, shows);
 
+/** Zeichnen und Bearbeiten: Malen, Zoom, Formen, Rechtsklick, Löcher, Fächer. */
+const mapping = {
+  async mapping(env) {
+    const r = await stage(env, { version: 1, name: 'Wand', surfaces: [surface('hex', 0.55, 0.1, 0.35, 0.5)] });
+    const { editor, beamer } = r;
+    const box = await editor.locator('.overlay').boundingBox();
+    const at = (x, y) => [box.x + x * box.width, box.y + y * box.height];
+    const shot = (name) => editor.screenshot({ path: `${SHOTS}/mapping-${name}.png` });
+    const list = async () => (await r.map()).surfaces;
+    const last = async () => (await list()).at(-1);
+    const drag = async (from, to) => {
+      await editor.mouse.move(...at(...from));
+      await editor.mouse.down();
+      await editor.mouse.move(...at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2), { steps: 3 });
+      await editor.mouse.move(...at(...to), { steps: 3 });
+      await editor.mouse.up();
+    };
+    const menu = async (x, y) => { await editor.mouse.click(...at(x, y), { button: 'right' }); await editor.waitForSelector('.popup:not([hidden])'); };
+    const close = async (a, b, what) => assert.ok(Math.abs(a - b) < 0.004, `${what}: ${a} statt ${b}`);
+
+    // Malen in zwei Zügen. Ist der Umriss zu, entsteht die Fläche, noch bevor die Taste losgelassen wird.
+    await editor.click('.tools button:has-text("Malen")');
+    const curve = (i) => at(0.25 + Math.cos(i / 8) * 0.13, 0.3 + Math.sin(i / 8) * (0.2 + 0.03 * Math.sin(i / 2)));
+    await editor.mouse.move(...curve(0));
+    await editor.mouse.down();
+    for (let i = 1; i <= 25; i++) await editor.mouse.move(...curve(i), { steps: 2 });
+    await editor.mouse.up();
+    assert.equal((await list()).length, 1, 'offener Strich ist noch keine Fläche');
+    await editor.mouse.move(...curve(26));
+    await editor.mouse.down();
+    for (let i = 27; i <= 49; i++) await editor.mouse.move(...curve(i), { steps: 2 });
+    await shot('malen');
+    await editor.mouse.move(...curve(51), { steps: 3 });
+    await until(async () => (await list()).length === 2, 'Umriss schließt sich');
+    await editor.mouse.up();
+    const blob = await last();
+    assert.equal(blob.kind, 'polygon');
+    assert.ok(blob.points.length > 7 && blob.points.length <= 64, `${blob.points.length} Punkte`);
+
+    // Zoom an die Mausposition: Der Punkt unter dem Zeiger bleibt stehen, die Wand ändert sich nicht.
+    const corner = (await list())[0].points[0];
+    const wall = () => beamer.evaluate(() => { const c = document.querySelector('canvas'); return [c.width, c.height].join(); });
+    const before = await wall();
+    await editor.mouse.click(...at(0.7, 0.35));
+    await editor.mouse.move(...at(corner.x, corner.y));
+    for (let i = 0; i < 8; i++) await editor.mouse.wheel(0, -120);
+    await until(async () => parseInt(await editor.textContent('.zoom button:nth-child(2)')) > 500, 'vergrößert');
+    await editor.waitForTimeout(100);
+    await shot('zoom');
+    await beamer.screenshot({ path: `${SHOTS}/mapping-wand.png` });
+    const k = parseInt(await editor.textContent('.zoom button:nth-child(2)')) / 100;
+    await drag([corner.x, corner.y], [corner.x + 0.1, corner.y + 0.1]);
+    const now = (await list())[0].points[0];
+    await close(now.x - corner.x, 0.1 / k, 'feiner Weg waagerecht');
+    await close(now.y - corner.y, 0.1 / k, 'feiner Weg senkrecht');
+    assert.equal(await wall(), before, 'Wand bleibt gleich');
+    await editor.keyboard.press('Control+z');
+    await editor.keyboard.press('0');
+    await until(async () => (await editor.textContent('.zoom button:nth-child(2)')) === '100 %', 'ganzes Bild');
+
+    // Fertige Form über das Werkzeug, Rechtsklick in der Liste, Regler für Zacken.
+    await editor.click('.shapes button[title="Stern"]');
+    await drag([0.62, 0.18], [0.76, 0.42]);
+    assert.deepEqual([(await last()).kind, (await last()).form], ['shape', 'star']);
+    await editor.click('.surfaces li:has-text("Stern")', { button: 'right' });
+    await editor.locator('.popup label:has-text("Zacken") input').fill('0.7');
+    assert.equal((await last()).amount, 0.7);
+    await shot('menue');
+    await editor.fill('.popup .rename', 'Bild');
+    await editor.click('.popup button:has-text("Als Loch in")');
+    await until(async () => (await list()).length === 2, 'ausgestanzt');
+    assert.equal((await list()).find((s) => s.name === 'hex').holes.length, 1);
+    await editor.keyboard.press('Escape');
+
+    // Runde Kante ziehen: Griff in der Mitte der Oberkante.
+    await drag([0.725, 0.1], [0.725, 0.04]);
+    const big = async () => (await list()).find((s) => s.name === 'hex');
+    assert.ok((await big()).bends[0] > 0.03, 'Kante ist rund');
+    await shot('loch');
+    await beamer.screenshot({ path: `${SHOTS}/mapping-loch.png` });
+
+    // Regal in Fächer teilen, dann alles auf einmal zurück.
+    await editor.click('.tools button:has-text("Viereck")');
+    await drag([0.08, 0.62], [0.4, 0.95]);
+    await menu(0.2, 0.8);
+    await editor.click('.popup button:has-text("In Fächer teilen")');
+    await editor.click('.popup button.primary');
+    assert.equal((await list()).length, 11, 'neun Fächer');
+    await shot('faecher');
+    await editor.keyboard.press('Control+z');
+    assert.equal((await list()).length, 3);
+
+    // Einrasten: Eine neue Fläche knapp neben der Ecke beginnt genau auf ihr.
+    await editor.click('.tools button:has-text("Viereck")');
+    await drag([0.403, 0.623], [0.5, 0.8]);
+    await close((await last()).points[0].x, 0.4, 'eingerastet');
+    assert.ok(Math.abs((await last()).points[0].x - 0.4) < 0.0005, 'genau auf der Ecke');
+
+    // Im Spiel vergrößert sich das Level mit, ein Klick trifft trotzdem die Fläche unter dem Zeiger.
+    await editor.click('.modes button:has-text("Spiel")');
+    await editor.waitForTimeout(250);
+    // Ohne die Zeitleiste der Show liegt die Bühne an einer anderen Stelle.
+    const play = await editor.locator('.overlay').boundingBox();
+    const spot = [play.x + 0.3 * play.width, play.y + 0.8 * play.height];
+    await editor.mouse.move(...spot);
+    await editor.mouse.wheel(0, -300);
+    await editor.waitForTimeout(250);
+    await editor.mouse.click(...spot);
+    await shot('spiel');
+    assert.match(await editor.textContent('.surfaces li.on'), /Viereck/);
+    await editor.click('.modes button:has-text("Show")');
+    await editor.click('.zoom button:nth-child(2)');
+    await editor.click('.surfaces li >> nth=0');
+
+    // Kopieren in einen anderen Raum.
+    await editor.keyboard.press('Control+c');
+    await editor.click('header button:has-text("Neu")');
+    await editor.keyboard.press('Control+v');
+    assert.equal((await list()).length, 1);
+    await menu(0.05, 0.05);
+    assert.ok(await editor.isVisible('.popup button:has-text("Einfügen")'), 'Menü auf leerer Stelle');
+    await r.close();
+  },
+};
+Object.assign(scenarios, mapping);
+
 const wanted = process.argv.slice(2);
 const names = wanted.length ? wanted : Object.keys(scenarios);
 const unknown = names.filter((n) => !scenarios[n]);
