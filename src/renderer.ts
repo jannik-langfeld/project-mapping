@@ -1,6 +1,7 @@
 import { effectById, type Effect } from './effects';
 import { bounds } from './geometry';
-import { MAX_POINTS, shapeOf, VIRTUAL_HEIGHT, type Layer, type Look, type Shape, type Surface } from './model';
+import { WHOLE, type View } from './map/edit';
+import { MAX_SEGMENTS, shapeOf, VIRTUAL_HEIGHT, type Layer, type Look, type Shape, type Surface } from './model';
 import { MUSIC } from './show/look';
 import type { MediaPool } from './show/media';
 import { TRANSITIONS, type Lit, type Picture } from './show/program';
@@ -30,7 +31,8 @@ const MIX: Effect = {
 const fragment = (e: Effect): string => `#version 300 es
 precision highp float;
 uniform vec2 uCanvas, uVirtual, uSz;
-uniform vec2 uPts[${MAX_POINTS}];
+uniform vec4 uEdges[${MAX_SEGMENTS}];
+uniform vec3 uView;
 uniform int uN;
 uniform mat3 uToUv;
 uniform vec3 uC1, uC2;
@@ -63,12 +65,12 @@ vec3 fx() {
 ${e.glsl}
 }
 void main() {
-  vec2 px = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y) / uCanvas * uVirtual;
+  vec2 px = (vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y) / uCanvas / uView.z + uView.xy) * uVirtual;
   float best = 1e9;
   bool inside = false;
   total = 0.;
   for (int i = 0; i < uN; i++) {
-    vec2 a = uPts[i], b = uPts[(i + 1) % uN], pa = px - a, ba = b - a;
+    vec2 a = uEdges[i].xy, b = uEdges[i].zw, pa = px - a, ba = b - a;
     float len = length(ba), h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0., 1.);
     float dist = length(pa - ba * h);
     if (dist < best) { best = dist; per = total + h * len; }
@@ -76,7 +78,7 @@ void main() {
     if ((a.y > px.y) != (b.y > px.y) && px.x < ba.x * (px.y - a.y) / ba.y + a.x) inside = !inside;
   }
   d = inside ? best : -best;
-  float soft = uVirtual.y / uCanvas.y;
+  float soft = uVirtual.y / uCanvas.y / uView.z;
   float mask = smoothstep(-.5 * soft, .5 * soft, d);
   if (mask <= 0.) discard;
   vec3 h = uToUv * vec3(px, 1.);
@@ -139,6 +141,8 @@ export class Renderer {
   private frame = 0;
   private sound: Sound = idleSound(0);
   private live = false;
+  /** Gezeigter Ausschnitt; nur die Vorschau vergrößert. */
+  view: View = WHOLE;
 
   constructor(readonly canvas: HTMLCanvasElement, private media: MediaPool | null = null) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
@@ -333,16 +337,19 @@ export class Renderer {
   private place(p: Program, shape: Shape, aspect: number): void {
     const gl = this.gl;
     const { width, height } = this.canvas;
-    const k = height / VIRTUAL_HEIGHT;
-    const kx = width / (VIRTUAL_HEIGHT * aspect);
+    const { view } = this;
+    const k = (height / VIRTUAL_HEIGHT) * view.k;
+    const kx = (width / (VIRTUAL_HEIGHT * aspect)) * view.k;
     const b = bounds(shape.outline);
-    gl.scissor(Math.floor(b.x * kx) - 2, Math.floor(height - (b.y + b.h) * k) - 2, Math.ceil(b.w * kx) + 4, Math.ceil(b.h * k) + 4);
+    gl.scissor(Math.floor(b.x * kx - view.x * view.k * width) - 2, Math.floor(height - (b.y + b.h) * k + view.y * view.k * height) - 2, Math.ceil(b.w * kx) + 4, Math.ceil(b.h * k) + 4);
     gl.useProgram(p.handle);
     gl.uniform2f(p.at('uCanvas'), width, height);
     gl.uniform2f(p.at('uVirtual'), VIRTUAL_HEIGHT * aspect, VIRTUAL_HEIGHT);
     gl.uniform2f(p.at('uSz'), shape.size.x, shape.size.y);
-    gl.uniform2fv(p.at('uPts'), shape.outline.flatMap((v) => [v.x, v.y]));
-    gl.uniform1i(p.at('uN'), shape.outline.length);
+    const edges = [shape.outline, ...shape.holes].flatMap((ring) => ring.flatMap((a, i) => { const b = ring[(i + 1) % ring.length]; return [a.x, a.y, b.x, b.y]; }));
+    gl.uniform4fv(p.at('uEdges'), edges);
+    gl.uniform1i(p.at('uN'), edges.length / 4);
+    gl.uniform3f(p.at('uView'), view.x, view.y, view.k);
     gl.uniformMatrix3fv(p.at('uToUv'), true, shape.toUv);
   }
 
