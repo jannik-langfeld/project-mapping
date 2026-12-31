@@ -1,11 +1,26 @@
-import type { Vec2 } from '../geometry';
+import { distance, type Vec2 } from '../geometry';
 import { ordered, type Room } from './place';
+import type { ScanMap } from './stripes';
 
 export interface Photo {
   width: number;
   height: number;
   /** Farben wie aus `getImageData`. */
   data: Uint8ClampedArray;
+}
+
+/** Nimmt das Foto, auf dem im Beamerlicht am wenigsten überstrahlt oder im Dunkeln verschwindet. */
+export function bestPhoto(photos: Photo[], map: ScanMap): Photo {
+  const usable = ({ data }: Photo): number => {
+    let n = 0;
+    for (let i = 0; i < map.x.length; i += 3) {
+      if (Number.isNaN(map.x[i])) continue;
+      const [lo, hi] = [Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]), Math.max(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])];
+      if (hi > 25 && lo < 235 && hi < 253) n++;
+    }
+    return n;
+  };
+  return photos.map((photo) => ({ photo, n: usable(photo) })).reduce((a, b) => (b.n > a.n * 1.03 ? b : a)).photo;
 }
 
 /** Ab diesem Sprung der Streifen steht etwas vor der Wand (Anteil der Bildhöhe, rund 11 Pixel). */
@@ -153,7 +168,74 @@ export class Finder {
       const value = (filled + whole) / 2 + bonus;
       if (value > score) { score = value; best = quad; }
     }
-    return best && ordered(best);
+    return best && this.snap(ordered(best), w / 110);
+  }
+
+  /** Zieht ein grob aufgezogenes Rechteck an die nächsten Kanten. */
+  around(a: Vec2, b: Vec2): Vec2[] {
+    const [x0, x1, y0, y1] = [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.y, b.y), Math.max(a.y, b.y)];
+    const rough = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    let q = rough;
+    // Erst die nächste Kante grob finden, dann in kleineren Schritten genau darauf ausrichten.
+    for (let reach = Math.min(x1 - x0, y1 - y0) * 0.25, enough = 30; reach > 3; reach /= 2.2, enough = Infinity) q = this.pull(q, reach, enough);
+    return this.pull(q, 3, Infinity);
+  }
+
+  /** Verschiebt jede Seite um höchstens `reach` Pixel dorthin, wo sich Farbe oder Tiefe entlang der ganzen Seite ändert. */
+  private snap(q: Vec2[], reach: number): Vec2[] {
+    return this.pull(this.pull(q, reach, 30), 3, Infinity);
+  }
+
+  /** Über `enough` zählt nur noch die Nähe, sonst gewinnt die Außenkante einer Seitenwand gegen die Vorderkante. */
+  private pull(q: Vec2[], reach: number, enough: number): Vec2[] {
+    const step = reach < 5 ? 0.75 : Math.max(1, reach / 10);
+    const sides = q.map((a, i) => {
+      const b = q[(i + 1) % 4];
+      const len = Math.max(1, distance(a, b));
+      const n = { x: (b.y - a.y) / len, y: (a.x - b.x) / len };
+      const moved = (s: number, t: number): [Vec2, Vec2] => [{ x: a.x + n.x * s, y: a.y + n.y * s }, { x: b.x + n.x * t, y: b.y + n.y * t }];
+      let best = moved(0, 0);
+      let most = 4;
+      for (let s = -reach; s <= reach; s += step) {
+        for (let t = -reach; t <= reach; t += step) {
+          const [p, r] = moved(s, t);
+          const value = Math.min(enough, this.contrast(p, r, n, Math.max(1.5, step))) * (1 - (0.35 * (Math.abs(s) + Math.abs(t))) / (2 * reach));
+          if (value > most) { most = value; best = [p, r]; }
+        }
+      }
+      return best;
+    });
+    const out = sides.map(([c, d], i) => {
+      const [a, b] = sides[(i + 3) % 4];
+      const det = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
+      const t = ((c.x - a.x) * (d.y - c.y) - (c.y - a.y) * (d.x - c.x)) / det;
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    });
+    return out.every((p, i) => distance(p, q[i]) < reach * 2.5) ? out : q;
+  }
+
+  /** Unterschied zwischen beiden Seiten einer Linie. Gemittelt wird vor dem Betrag, damit Muster und Buchrücken sich aufheben. */
+  private contrast(a: Vec2, b: Vec2, n: Vec2, far: number): number {
+    const { width: w, height: h, color, offset, lit } = this;
+    const sum = [0, 0, 0, 0, 0, 0];
+    const count = 32;
+    for (let k = 0; k < count; k++) {
+      const t = 0.06 + (0.88 * k) / (count - 1);
+      const at = (d: number): number => {
+        const x = Math.floor(a.x + (b.x - a.x) * t + n.x * d);
+        const y = Math.floor(a.y + (b.y - a.y) * t + n.y * d);
+        return x < 0 || y < 0 || x >= w || y >= h ? -1 : y * w + x;
+      };
+      const [i, j] = [at(far), at(-far)];
+      if (i < 0 || j < 0) continue;
+      for (let c = 0; c < 3; c++) sum[c] += color[i * 3 + c] - color[j * 3 + c];
+      if (lit[i] && lit[j]) {
+        // Ein Sprung von einem Hundertstel der Bildhöhe zählt so viel wie eine deutliche Farbkante.
+        sum[3] += (offset.x[i] - offset.x[j]) * 2000;
+        sum[4] += (offset.y[i] - offset.y[j]) * 2000;
+      } else sum[5] += (lit[i] - lit[j]) * 20;
+    }
+    return Math.hypot(...sum.map((v) => v / count));
   }
 
   /** Entfernt dünne Ausläufer und behält das Stück um den angetippten Punkt. */
