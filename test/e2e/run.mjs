@@ -396,6 +396,8 @@ const scenarios = {
         ctx.fillRect(-300, -300, 1600, 1200);
         ctx.globalCompositeOperation = 'source-over';
       };
+      // Ohne Teilen-Menü landet der gesicherte Scan als Download.
+      Object.defineProperty(navigator, 'canShare', { value: undefined });
       navigator.mediaDevices.getUserMedia = async () => camera.captureStream(30);
     }, PICTURE);
     await phone.goto(`${env.url}#scan=${code}`);
@@ -437,6 +439,16 @@ const scenarios = {
       const p = added.points[i];
       assert.ok(Math.abs(p.x - px) < 0.008 && Math.abs(p.y - py) < 0.008, `Ecke ${i}: ${JSON.stringify(p)} statt ${px}/${py}`);
     });
+    // Statt zu tippen ein Viereck grob über das Bild ziehen.
+    await phone.mouse.move(at[0] - 34, at[1] - 28);
+    await phone.mouse.down();
+    await phone.mouse.move(at[0] + 32, at[1] + 27, { steps: 4 });
+    await phone.mouse.up();
+    await until(async () => (await words()).includes('Passt der Umriss'), 'aufgezogenes Viereck');
+    await phone.screenshot({ path: `${SHOTS}/scan-gezogen.png` });
+    await phone.click('button:has-text("Verwerfen")');
+    const [saved] = await Promise.all([phone.waitForEvent('download'), phone.click('button:has-text("Scan sichern")')]);
+    assert.match(saved.suggestedFilename(), /^handy-scan-1\.7778\.png$/);
     await r.editor.screenshot({ path: `${SHOTS}/scan-editor.png` });
     await r.editor.click('.scan-box button:has-text("Fertig")');
     await until(async () => (await r.players()).length === 0 && r.editor.locator('.scan-box').isHidden(), 'Scan zu');
