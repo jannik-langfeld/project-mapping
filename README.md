@@ -12,26 +12,51 @@ Projection Mapping für zuhause: Flächen im Raum markieren und mit dem Beamer a
 4. Fläche aufziehen und die Ecken schieben, während du auf die Wand schaust.
 5. Animation aussuchen oder mit einer Stimmung alles auf einmal einrichten.
 
+Beim nächsten Mal steht der Beamer anders? **Raum neu anpassen** zeigt vier Marken. Zieh sie auf die echten Ecken, alle Flächen wandern mit.
+
 | Taste | Wirkung |
 | --- | --- |
 | Pfeiltasten | Ecke oder Fläche genau verschieben, mit Umschalt in größeren Schritten |
 | Umschalt beim Ziehen | feine Bewegung |
 | Strg+Z / Strg+Y | rückgängig / wiederholen |
 | Strg+D | duplizieren |
+| Strg+C / Strg+V | kopieren und einfügen, auch in einem anderen Raum |
+| Strg+A | alle Flächen auswählen |
+| Mausrad, + und − | an der Mausposition zoomen. Auf leerer Stelle ziehen verschiebt den Ausschnitt |
+| F / 0 | Auswahl groß zeigen / ganzes Bild |
+| Alt halten | kurz ohne Einrasten ziehen |
 | Entf | löschen |
 | B | Beamerbild schwarz |
+| P | eigenes Programm abspielen oder anhalten |
 
-Räume speichert der Browser automatisch. **Sichern** legt eine Kopie an.
+Räume speichert der Browser automatisch. **Sichern** legt eine Kopie samt Programm und Bildern an.
+
+### Eigene Show gestalten
+
+- **Ebenen:** **+ Ebene** legt noch etwas über die Fläche, zum Beispiel Funken oder Schrift. Als **Schablone** füllt die Animation darunter nur die Buchstaben.
+- **Eigene Bilder, Videos und Texte:** rechts unter **Eigenes**. Texte können Uhrzeit, Datum und Countdowns zeigen. Bilder und Videos bleiben auf dem Laptop.
+- **Musik:** links **Mikrofon** (Musik im Raum) oder **Laptop-Ton** wählen. Bei Laptop-Ton im Fenster **Gesamter Bildschirm** nehmen und den Ton einschalten. **Reaktion auf Musik** stellt ein, wie stark eine Fläche mitgeht.
+- **Mein Programm:** Sieht der Raum gut aus, hält **+ Szene** ihn fest. Noch einmal klicken, umgestalten, fertig ist die nächste Szene. Jede Szene hat Dauer und Übergang, und die Flächen können nacheinander wechseln. Die Balken darunter bestimmen, wann jede Fläche in der Szene leuchtet. **Wechsel im Takt** wartet auf den nächsten Schlag der Musik.
+
+### Genau und frei zeichnen
+
+- **Zoom:** Mit dem Mausrad vergrößerst du nur die Vorschau. Das Bild an der Wand bleibt, wie es ist, und ein feines Fadenkreuz zeigt dort, wo du gerade bist.
+- **Malen:** Umriss mit gedrückter Maustaste nachfahren. Sobald er sich schließt, wird er zur Fläche. Danach helfen per Rechtsklick **Glätten** und **Begradigen**.
+- **Fertige Formen:** Stern, Herz, Bogen, Rahmen, Ring und mehr stehen als kleine Symbole unter den Werkzeugen. Ihre vier Ecken passt du an wie bei einem Viereck.
+- **Runde Kanten:** Den kleinen Ring in der Mitte einer Kante ziehen.
+- **Rechtsklick** auf eine Fläche, in der Vorschau oder in der Liste: umbenennen, drehen, spiegeln, vergrößern, Form wechseln, kopieren und mehr. Auf einer Ecke oder Kante bietet er auch Punkte einfügen und löschen.
+- **In Fächer teilen:** Ein Viereck auf das ganze Regal ziehen und in Fächer zerlegen, die Perspektive stimmt in jedem Fach.
+- **Loch:** Eine kleinere Fläche auf eine größere legen und per Rechtsklick **Als Loch** ausstanzen, etwa für ein Bild oder Fenster. Im Spiel bleibt das Möbel dort fest.
 
 ### Flächen mit dem Handy scannen
 
 1. Beamer starten, ins Beamerfenster klicken und links **Mit dem Handy scannen** wählen.
-2. QR-Code scannen und die Kamera erlauben. Das Handy am besten einen Meter neben dem Beamer fest anlehnen, sodass es den weißen Rahmen ganz sieht. Licht möglichst aus.
-3. **Scan starten** und das Handy rund 15 Sekunden nicht anfassen.
-4. Auf dem Foto ein Möbel oder Bild antippen. Der Umriss erscheint auch auf der Wand, die Ecken lassen sich ziehen.
+2. QR-Code scannen und die Kamera erlauben. Das Handy am besten einen Meter neben dem Beamer fest anlehnen, quer und so weit weg, dass es den weißen Rahmen ganz sieht: etwa das 1- bis 1,3-Fache der Bildbreite. Licht möglichst aus.
+3. **Scan starten** und das Handy rund 20 Sekunden nicht anfassen.
+4. Auf dem Foto ein Möbel oder Bild antippen oder grob ein Viereck darüberziehen. Der Umriss erscheint auch auf der Wand, die Ecken lassen sich ziehen.
 5. **Übernehmen**. Danach das nächste Möbel antippen oder am Laptop auf **Fertig** klicken.
 
-Steht der Beamer anders, muss neu gescannt werden.
+Steht der Beamer anders, hilft **Raum neu anpassen** oder ein neuer Scan. Passt etwas nicht, gibt **Scan sichern** alles als ein Bild heraus, mit dem sich der Fehler nachrechnen lässt.
 
 ## Spielen
 

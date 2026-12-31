@@ -151,6 +151,20 @@ export class Room {
     return ordered(out);
   }
 
+  /** Der wichtigste Hinweis, was beim nächsten Scan besser ginge, oder null. */
+  advice(): string | null {
+    const { width, height } = this.map;
+    const f = this.frame();
+    if (!f) return null;
+    if (f.some((p) => p.x < -3 || p.y < -3 || p.x > width + 3 || p.y > height + 3)) return 'Das Beamerbild war nicht ganz zu sehen. Geh mit dem Handy weiter weg.';
+    if (Math.max(...f.map((p) => p.x)) - Math.min(...f.map((p) => p.x)) < width * 0.5) return 'Das Beamerbild war klein im Foto. Näher heran wird es genauer.';
+    const { x, y } = this.offsets();
+    let lit = 0;
+    let raised = 0;
+    for (let i = 0; i < x.length; i += 3) if (!Number.isNaN(x[i])) { lit++; if (Math.hypot(x[i], y[i]) > 0.012) raised++; }
+    return raised < lit * 0.02 ? 'Die Kamera sah kaum Tiefe. Stehen Möbel vor der Wand, stell das Handy weiter neben den Beamer.' : null;
+  }
+
   /** Umriss des Beamerbilds auf der Wand, in Kamerapixeln. */
   frame(): Vec2[] | null {
     const back = this.wall && invert(this.wall);

@@ -8,6 +8,9 @@ export const BLACK = 0;
 export const WHITE = 1;
 export const FIRST = 2;
 export const STEPS = FIRST + 2 * (BITS_X + BITS_Y);
+/** Nach den Streifen kommen gleichmäßig graue Bilder: In dunklen Zimmern ist das Foto bei vollem Licht oft überbelichtet. */
+const GRAYS = [165, 100];
+export const ALL_STEPS = STEPS + GRAYS.length;
 
 /** Welche Streifenbreite Schritt `n` zeigt, erst alle Spalten, dann alle Zeilen. */
 export function stripesOf(n: number): { axis: 'x' | 'y'; bits: number; bit: number; inverse: boolean } {
@@ -26,9 +29,10 @@ export function isLit(n: number, cell: number): boolean {
 
 export function drawStripes(ctx: CanvasRenderingContext2D, n: number): void {
   const { width, height } = ctx.canvas;
-  ctx.fillStyle = n === WHITE ? '#fff' : '#000';
+  const gray = GRAYS[n - STEPS];
+  ctx.fillStyle = gray ? `rgb(${gray} ${gray} ${gray})` : n === WHITE ? '#fff' : '#000';
   ctx.fillRect(0, 0, width, height);
-  if (n < FIRST) return;
+  if (n < FIRST || gray) return;
   const { axis, bits } = stripesOf(n);
   const count = 1 << bits;
   const size = axis === 'x' ? width : height;
@@ -52,7 +56,7 @@ export interface ScanMap {
 }
 
 /** Unter diesem Helligkeitsunterschied zwischen Muster und Gegenteil gilt ein Pixel als unbeleuchtet. */
-const MIN_RANGE = 7;
+const MIN_RANGE = 5;
 /** So viele der feinsten Streifen dürfen verschwimmen, dann bleibt die Stelle eben etwas gröber. */
 const SOFT_BITS = 2;
 
@@ -110,18 +114,30 @@ export function coverage(map: ScanMap): number {
   return n / map.x.length;
 }
 
-/** Wie viele Pixel sich das Bild zwischen zwei gleich beleuchteten Aufnahmen ungefähr verschoben hat. */
+/** Wie viele Pixel sich das Bild zwischen zwei Aufnahmen verschoben hat, höchstens `SPAN`. Unterschiedliche Belichtung stört nicht. */
+export const SPAN = 8;
 export function shift(a: Float32Array, b: Float32Array, width: number): number {
-  const sum = (l: Float32Array): number => l.reduce((s, v) => s + v, 0);
-  // Die Kamera belichtet nicht immer gleich hell.
-  const gain = sum(a) / Math.max(1, sum(b));
-  // Je Richtung zählen nur Kanten quer dazu; an den anderen fällt ein Wackeln nicht auf.
-  return Math.max(...[1, width].map((step) => {
-    const moved: number[] = [];
-    for (let i = width; i < a.length - width; i++) {
-      const slope = Math.abs(a[i + step] - a[i - step]) / 2;
-      if (slope > 8) moved.push(Math.abs(a[i] - b[i] * gain) / slope);
+  const slope = (l: Float32Array): Float32Array => l.map((_, i) => Math.min(60, Math.abs(l[i + 1] - l[i - 1]) + Math.abs(l[i + width] - l[i - width])) || 0);
+  const [ga, gb] = [slope(a), slope(b)];
+  const spots: number[] = [];
+  const height = a.length / width;
+  for (let y = SPAN + 1; y < height - SPAN - 1; y++) for (let x = SPAN + 1; x < width - SPAN - 1; x++) if (ga[y * width + x] > 16) spots.push(y * width + x);
+  if (spots.length < 50) return 0;
+  const step = Math.max(1, Math.floor(spots.length / 12000));
+  let best = -1;
+  let moved = 0;
+  for (let dy = -SPAN; dy <= SPAN; dy++) {
+    for (let dx = -SPAN; dx <= SPAN; dx++) {
+      let both = 0;
+      let own = 0;
+      for (let k = 0; k < spots.length; k += step) {
+        const v = gb[spots[k] + dy * width + dx];
+        both += v * ga[spots[k]];
+        own += v * v;
+      }
+      const match = both / Math.sqrt(own + 1);
+      if (match > best) { best = match; moved = Math.hypot(dx, dy); }
     }
-    return moved.length < 50 ? 0 : moved.sort((p, q) => p - q)[moved.length >> 1];
-  }));
+  }
+  return moved;
 }

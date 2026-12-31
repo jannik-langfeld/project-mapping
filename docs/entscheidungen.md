@@ -21,6 +21,9 @@
 | Unerreichbares pulsiert rot, Hilfslinien frei setzbar | ausdrücklich gewünscht |
 | Anzeigen frei platzierbar | ausdrücklich gewünscht, auch außerhalb des Spielfelds |
 | Handy-Scan rechnet auf dem Handy | kein Video übers Netz, nur vier Ecken gehen zum Beamer |
+| Programm aus Szenen statt Programmiersprache | ohne Code bedienbar, eine Szene ist ein Schnappschuss des Raums |
+| Zoom nur am Laptop | die Wand muss genau zu den Möbeln passen, dort hilft stattdessen ein feines Fadenkreuz |
+| Fertige Formen haben vier Ecken | so lassen sie sich wie ein Viereck perspektivisch anpassen, Umwandeln in freie Form geht immer |
 - **Neue Spiele sind fertige Spiele** (Wunsch von Patrick): hochwertig, mit Statistik und durchdachtem Ablauf.
 - **Einkaufen am Handy statt an der Wand:** jeder kauft gleichzeitig, und die Wand bleibt frei.
 - **Abrissparty ohne dritten Knopf:** Controller 1 bleibt, wie er ist; der Haken liegt auf dem gehaltenen Schlag, der Sprint kommt von selbst nach kurzem Anlauf.
@@ -32,9 +35,8 @@
 
 ## Plan
 
-1. Fertig: Show mit 12 Animationen, Handy als Controller, fünf Spiele, Level-Editor mit 27 Elementen und 6 Fähigkeiten.
+1. Fertig: Show mit über 40 Animationen, Ebenen, eigenen Bildern, Videos und Texten, Musik, eigenem Programm aus Szenen und Neuanpassen des Raums, Handy als Controller, fünf Spiele, Level-Editor mit 27 Elementen und 6 Fähigkeiten.
 2. Spiele: wählbare Figuren mit eigenen Fähigkeiten.
 3. Level mit dem Handy bearbeiten, ohne zum Laptop zu laufen. Weitere Elemente: Leiter, Seilrutsche, Schalter mit Türen, sprengbare Wände, Eis, Endgegner.
-4. Große Show: rund 30 Animationen, eigene Bilder und Videos, Musik, gespeicherte Karte nach dem Umstellen wieder anpassen.
-5. Baukasten für eigene Spiele ohne Code.
-6. Handy-Scan: scannen, antippen und Ecken ziehen ist fertig. Danach Vorschläge für alle Möbel auf einmal und die Karte nach dem Umstellen neu ausrichten.
+4. Baukasten für eigene Spiele ohne Code.
+5. Handy-Scan: scannen, antippen und Ecken ziehen ist fertig. Danach Vorschläge für alle Möbel auf einmal und die Karte nach dem Umstellen neu ausrichten.

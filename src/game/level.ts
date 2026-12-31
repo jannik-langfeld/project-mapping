@@ -518,4 +518,4 @@ export function buildLevel(map: Pick<RoomMap, 'surfaces' | 'elements' | 'autoSte
 
 /** Ändert sich nur, wenn das Level neu berechnet werden muss. */
 export const levelKey = (map: RoomMap, aspect: number, size: number): string =>
-  JSON.stringify([aspect, size, map.field, map.rules, map.autoSteps, map.elements, map.surfaces.map((s) => [s.id, s.points, s.role, s.visible, s.kind])]);
+  JSON.stringify([aspect, size, map.field, map.rules, map.autoSteps, map.elements, map.surfaces.map((s) => [s.id, s.points, s.role, s.visible, s.kind, s.form, s.amount, s.bends])]);

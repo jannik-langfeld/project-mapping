@@ -1,5 +1,7 @@
 import { el } from './dom';
-import { EFFECTS, MOODS, type Mood } from './effects';
+import { symbol, type SymbolName } from './icons';
+import { icon as gameIcon } from './net/art';
+import { ANIMATIONS, effectById, MOODS, type Mood } from './effects';
 import { contains, distance, type Vec2 } from './geometry';
 import { drawLevel } from './game/draw';
 import { ELEMENT_GROUPS, ELEMENT_TYPES, ELEMENTS, settingsOf, type ElementType, type LevelElement, type Placed } from './game/catalog';
@@ -10,34 +12,49 @@ import { GAME_KEYS, type GameId, type GameStatus } from './game/session';
 import { drawPanelFrames, MAX_SCALE, MIN_SCALE, PANELS, type PanelId } from './game/hud';
 import { rulesOf, defaultRules, type Setting } from './game/rules';
 import { DENSITIES, stepsFor, suggestLevel, type Density } from './game/suggest';
-import { drawGuide } from './guide';
+import { bendHandles, drawGuide, drawMarks } from './guide';
 import { sameOrigin, targetOrigin, type Frame, type ToEditor, type ToOutput } from './link';
 import {
   createSurface, emptyMap, fullField, glows, lookFor, MAX_ELEMENTS, MAX_FIELD, MAX_LINE, MAX_POINTS, newId, parseMap, rolesFor, shapeOf, VIRTUAL_HEIGHT,
-  type Look, type Role, type Surface, type SurfaceKind,
+  type Role, type RoomMap, type Surface, type SurfaceKind,
 } from './model';
+import { addPoint, bendTo, closedLoop, copyOf, framed, movePoints, onArc, setBend, simplify, snapPoint, viewOf, WHOLE, zoomAt, keepView, type View } from './map/edit';
+import { formById, FORMS } from './map/forms';
+import { surfaceMenu, type Spot } from './map/menu';
 import { drawQr } from './net/qr';
-import { clock, Renderer } from './renderer';
+import { clock, dim, Renderer } from './renderer';
 import type { ScanStatus } from './scan/session';
+import { fit, landmarks, moveMap } from './show/align';
+import { mediaOf } from './show/look';
+import { fromDataUrl, MAX_EMBED, MediaPool, saveMedia, toDataUrl } from './show/media';
+import { lookPanel } from './show/panel';
+import { picture, syncProgram, wall, type Play } from './show/program';
+import { SoundInput, type Sound, type SoundSource } from './show/sound';
+import { timeline } from './show/timeline';
 import { Store } from './store';
 
-type Tool = 'select' | SurfaceKind | 'step' | 'field';
+type Tool = 'select' | SurfaceKind | 'paint' | 'step' | 'field';
 type Drag =
   | { kind: 'corner'; index: number; start: Vec2; origin: Vec2[]; moved: boolean }
-  | { kind: 'move'; start: Vec2; origin: Map<string, Vec2[]>; moved: boolean }
+  | { kind: 'move'; start: Vec2; origin: Map<string, Pick<Surface, 'points' | 'holes'>>; moved: boolean }
+  | { kind: 'bend'; edge: number; start: Vec2; moved: boolean }
+  | { kind: 'pan'; from: Vec2; view: View }
+  | { kind: 'paint' }
   | { kind: 'element'; id: string; start: Vec2; moved: boolean }
   | { kind: 'field'; corners: number[]; start: Vec2; origin: Vec2[]; moved: boolean }
   | { kind: 'panel'; id: PanelId; start: Vec2; origin: Vec2; moved: boolean }
+  | { kind: 'mark'; index: number; start: Vec2; origin: Vec2; moved: boolean }
   | { kind: 'draw'; start: Vec2; end: Vec2 };
 
-const TOOLS: { id: Tool; label: string; icon: string; tip: string; game?: boolean }[] = [
-  { id: 'select', label: 'Auswählen', icon: '⬚', tip: 'Fläche anklicken, Ecken oder die ganze Fläche ziehen. Umschalt halten für feine Bewegung, Strg und Klick wählt mehrere, Rechtsklick öffnet Einstellungen.' },
-  { id: 'quad', label: 'Viereck', icon: '▱', tip: 'Viereck aufziehen. Danach schiebst du die vier Ecken einzeln an die richtige Stelle.' },
-  { id: 'ellipse', label: 'Kreis', icon: '◯', tip: 'Kreis aufziehen, zum Beispiel für Uhren, Lampen oder Teller.' },
-  { id: 'polygon', label: 'Freie Form', icon: '✎', tip: 'Punkt für Punkt klicken. Klick auf den ersten Punkt oder Enter schließt die Form, Esc bricht ab.' },
-  { id: 'line', label: 'Linie', icon: '╱', tip: 'Linie ziehen, zum Beispiel für ein Regalbrett oder eine Decke. Im Spiel wählst du rechts, was sie bedeutet.' },
-  { id: 'step', label: 'Hilfslinie', icon: '┅', game: true, tip: 'Linie ziehen, auf der Figuren stehen können. Eine vorhandene Hilfslinie anklicken und ziehen verschiebt sie.' },
-  { id: 'field', label: 'Spielfeld', icon: '⛶', game: true, tip: 'Zieh die Kanten oder Ecken des Spielfelds. Die Unterkante ist der Boden. Kleine Punkte fügen eine neue Ecke hinzu, Entf entfernt eine.' },
+const TOOLS: { id: Tool; label: string; icon: SymbolName; tip: string; game?: boolean }[] = [
+  { id: 'select', label: 'Auswählen', icon: 'select', tip: 'Fläche anklicken, Ecken oder die ganze Fläche ziehen. Umschalt zieht fein, Strg wählt mehrere, Rechtsklick öffnet alles Weitere, Mausrad zoomt.' },
+  { id: 'quad', label: 'Viereck', icon: 'quad', tip: 'Viereck aufziehen. Danach schiebst du die vier Ecken einzeln an die richtige Stelle.' },
+  { id: 'ellipse', label: 'Kreis', icon: 'ellipse', tip: 'Kreis aufziehen, zum Beispiel für Uhren, Lampen oder Teller.' },
+  { id: 'polygon', label: 'Freie Form', icon: 'polygon', tip: 'Punkt für Punkt klicken. Klick auf den ersten Punkt oder Enter schließt die Form, Esc bricht ab.' },
+  { id: 'paint', label: 'Malen', icon: 'paint', tip: 'Fahr den Umriss mit gedrückter Maustaste nach. Sobald er sich schließt, wird er zur Fläche. Absetzen geht, Enter schließt gerade, Esc bricht ab.' },
+  { id: 'line', label: 'Linie', icon: 'line', tip: 'Linie ziehen, zum Beispiel für ein Regalbrett oder eine Decke. Im Spiel wählst du rechts, was sie bedeutet.' },
+  { id: 'step', label: 'Hilfslinie', icon: 'step', game: true, tip: 'Linie ziehen, auf der Figuren stehen können. Eine vorhandene Hilfslinie anklicken und ziehen verschiebt sie.' },
+  { id: 'field', label: 'Spielfeld', icon: 'field', game: true, tip: 'Zieh die Kanten oder Ecken des Spielfelds. Die Unterkante ist der Boden. Kleine Punkte fügen eine neue Ecke hinzu, Entf entfernt eine.' },
 ];
 
 const GAMES: { id: GameId; name: string; text: string; keys: string }[] = [
@@ -47,6 +64,8 @@ const GAMES: { id: GameId; name: string; text: string; keys: string }[] = [
   { id: 'wave', name: 'Welle', text: 'Gemeinsam gegen Maschinen: Beschützt den Reaktor zehn Wellen lang, kauft in der Bauzeit Waffen und Fallen und haltet am Ende den Schwarmkern auf. Geht auch allein.', keys: 'Ohne Handy: Pfeiltasten, Leertaste springt, X schießt und stellt Fallen auf, W zielt hoch. In der Bauzeit kaufen 1 bis 0, Q und E, R heißt bereit.' },
   { id: 'bash', name: 'Abrissparty', text: 'Schubst euch von den Möbeln. Je mehr Schaden, desto weiter fliegt man. Wer in den Abgrund fällt oder durch die Wand kracht, verliert ein Leben. Allein spielst du gegen den Computer.', keys: 'Ohne Handy: Pfeiltasten, Leertaste springt, auch zweimal. X schlägt, X halten wirft den Greifhaken, W schlägt nach oben, Pfeil runter und X stampft.' },
 ];
+
+const SHAPE_TIP = 'Form aufziehen, mit Umschalt gleich hoch wie breit. Danach schiebst du die vier Ecken an die richtige Stelle.';
 
 const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 
@@ -61,12 +80,26 @@ export function startEditor(): void {
   let density: Density = 'normal';
   let tool: Tool = 'select';
   let draft: Vec2[] = [];
+  /** Fertige Form für das Werkzeug `shape`. */
+  let formId = FORMS[0].id;
+  /** Sichtbarer Ausschnitt der Vorschau. Die Wand zeigt immer das ganze Bild. */
+  let view: View = WHOLE;
+  let snapping = true;
+  /** Wo der Zeiger gerade eingerastet ist. */
+  let snapped: Vec2 | null = null;
+  /** Kopierte Flächen, auch für andere Räume. */
+  let clip: Surface[] = [];
   let drag: Drag | null = null;
   let hover: Vec2 | null = null;
   let black = false;
   /** Der Handy-Scan ist offen. */
   let scanning = false;
   let showGuide = true;
+  let play: Play | null = null;
+  let sound: Sound | null = null;
+  let beats = 0;
+  /** Gesetzt, während der Raum nach dem Umstellen des Beamers neu angepasst wird. */
+  let align: { from: Vec2[]; to: (Vec2 | null)[]; active: number; base: RoomMap } | null = null;
   let mode: 'show' | 'game' = 'show';
   let figure = 1;
   let gameId: GameId = 'climb';
@@ -100,43 +133,135 @@ export function startEditor(): void {
   const roomName = el('input', { className: 'room-name', maxLength: 60, ariaLabel: 'Name des Raums' });
   const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
   const status = el('span', { className: 'status' });
-  const beamer = el('button', { className: 'primary', textContent: 'Beamer starten' });
+  const beamerLabel = el('span', { textContent: 'Beamer starten' });
+  const beamer = el('button', { className: 'primary' }, symbol('beamer'), beamerLabel);
   const blackout = el('button', { textContent: 'Schwarz', title: 'Beamerbild schwarz schalten (B)' });
   const guideToggle = el('input', { type: 'checkbox', checked: true });
-  const undoButton = el('button', { textContent: '↶', title: 'Rückgängig (Strg+Z)', ariaLabel: 'Rückgängig' });
-  const redoButton = el('button', { textContent: '↷', title: 'Wiederholen (Strg+Y)', ariaLabel: 'Wiederholen' });
+  const undoButton = el('button', { className: 'square', title: 'Rückgängig (Strg+Z)', ariaLabel: 'Rückgängig' }, symbol('undo'));
+  const redoButton = el('button', { className: 'square', title: 'Wiederholen (Strg+Y)', ariaLabel: 'Wiederholen' }, symbol('redo'));
   const button = (textContent: string, title: string, onclick: () => void): HTMLButtonElement =>
     el('button', { textContent, title, onclick });
 
   const modes = el('div', { className: 'modes' }, button('Show', 'Animationen auf Flächen zeigen', () => setMode('show')), button('Spiel', 'Auf deinen Flächen spielen', () => setMode('game')));
 
+  modes.children[0].prepend(symbol('show'));
+  modes.children[1].prepend(symbol('game'));
+
   const header = el(
     'header', {},
     modes,
-    rooms, roomName,
-    button('Neu', 'Neuen, leeren Raum anlegen', () => { store.add(emptyMap(`Raum ${store.maps.length + 1}`)); switched(); }),
-    button('Löschen', 'Diesen Raum löschen', removeRoom),
-    button('Sichern', 'Raum als Datei herunterladen', exportRoom),
-    button('Öffnen', 'Gesicherten Raum laden', () => file.click()),
+    el('div', { className: 'room' },
+      rooms, roomName,
+      button('Neu', 'Neuen, leeren Raum anlegen', () => { store.add(emptyMap(`Raum ${store.maps.length + 1}`)); switched(); }),
+      button('Löschen', 'Diesen Raum löschen', removeRoom),
+      button('Sichern', 'Raum samt Programm und Bildern als Datei herunterladen', () => void exportRoom()),
+      button('Öffnen', 'Gesicherten Raum laden', () => file.click())),
     file,
     el('span', { className: 'gap' }),
     undoButton, redoButton,
-    el('label', { title: 'Griffe und Mauszeiger auch auf der Wand zeigen' }, guideToggle, ' Griffe auf der Wand'),
+    el('label', { className: 'check', title: 'Griffe und Mauszeiger auch auf der Wand zeigen' }, guideToggle, 'Griffe'),
     blackout, status, beamer,
   );
 
   const toolbar = el('div', { className: 'tools' });
   const toolButtons = TOOLS.map((t) => {
-    const b = el('button', { title: t.tip, onclick: () => setTool(t.id) }, el('span', { className: 'icon', textContent: t.icon }), t.label);
+    const b = el('button', { title: t.tip, onclick: () => setTool(t.id) }, symbol(t.icon), t.label);
     if (t.game) b.classList.add('only-game');
     toolbar.append(b);
     return b;
   });
+  const shapeButtons = FORMS.map((f) => {
+    const b = el('button', { title: f.name, ariaLabel: f.name, onclick: () => { formId = f.id; setTool('shape'); } });
+    const path = f.rings(f.amount?.def ?? 0).map((ring) => `M${ring.map((p) => `${(p.x * 20 + 2).toFixed(1)} ${(p.y * 20 + 2).toFixed(1)}`).join('L')}Z`).join('');
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" fill="currentColor" stroke="none" fill-rule="evenodd"/></svg>`;
+    return b;
+  });
+  const shapes = el('div', { className: 'shapes' }, ...shapeButtons);
   const list = el('ul', { className: 'surfaces' });
   const grouping = el('div', { className: 'row grouping' });
   const moods = el('div', { className: 'moods' });
-  MOODS.forEach((m) => moods.append(button(m.name, `Alle Flächen im Stil „${m.name}“ einrichten`, () => applyMood(m))));
+  MOODS.forEach((m) => {
+    const b = button(m.name, `Alle Flächen im Stil „${m.name}“ einrichten`, () => applyMood(m));
+    const [[a1, a2], [b1, b2]] = m.palettes;
+    b.style.setProperty('--tint', `linear-gradient(100deg, ${a1}, ${a2} 40%, ${b1} 70%, ${b2})`);
+    moods.append(b);
+  });
   moods.append(button('Überrasch mich', 'Bunt gemischt', surprise));
+
+  // ---------- Musik ----------
+  const ear = new SoundInput(() => { refreshSound(); say('Die Tonfreigabe wurde beendet.'); });
+  const meter = el('div', { className: 'meter' }, ...Array.from({ length: 16 }, () => el('i')));
+  const listen = (source: SoundSource) => async (): Promise<void> => {
+    if (ear.source === source) ear.stop();
+    else {
+      try {
+        await ear.start(source);
+        say('Die Show hört mit. Wie stark eine Fläche reagiert, stellst du rechts bei „Reaktion auf Musik“ ein.');
+      } catch (error) {
+        say((error as Error).message);
+      }
+    }
+    refreshSound();
+  };
+  const soundButtons = {
+    mic: button('Mikrofon', 'Hört auf die Musik im Raum', () => void listen('mic')()),
+    pc: button('Laptop-Ton', 'Hört auf das, was der Laptop abspielt. Im Fenster „Gesamter Bildschirm“ wählen und den Ton einschalten.', () => void listen('pc')()),
+  };
+  const soundBox = el('div', { className: 'sound' }, el('div', { className: 'row' }, soundButtons.mic, soundButtons.pc), meter);
+  function refreshSound(): void {
+    soundButtons.mic.classList.toggle('on', ear.source === 'mic');
+    soundButtons.pc.classList.toggle('on', ear.source === 'pc');
+    meter.hidden = !ear.source;
+    if (!ear.source) tell({ type: 'sound', sound: null });
+  }
+  function hear(): boolean | null {
+    sound = ear.read();
+    if (!sound) return null;
+    tell({ type: 'sound', sound });
+    sound.bands.forEach((v, i) => { (meter.children[i] as HTMLElement).style.height = `${8 + v * 92}%`; });
+    const beat = sound.beats !== beats;
+    beats = sound.beats;
+    return beat;
+  }
+
+  // ---------- Raum neu anpassen ----------
+  const alignBox = el('div', { className: 'align' });
+  function refreshAlign(): void {
+    const b = button('Raum neu anpassen', 'Zieht alle Flächen auf einmal wieder an ihren Platz', startAlign);
+    b.disabled = !surfaces().length;
+    alignBox.replaceChildren(...(align
+      ? [el('p', { className: 'none', textContent: 'Zieh jede Marke dorthin, wo ihre Ecke jetzt an der Wand ist. Alles andere wandert mit.' }),
+        el('div', { className: 'row' }, el('button', { className: 'primary', textContent: 'Passt', onclick: () => endAlign(true) }), button('Abbrechen', 'Alles wieder wie vorher', () => endAlign(false)))]
+      : [b]));
+  }
+  function startAlign(): void {
+    const from = landmarks(store.map);
+    if (from.length < 4) return say('Dafür braucht der Raum mindestens ein Viereck oder eine freie Form mit etwas Abstand zwischen den Ecken.');
+    program.stop();
+    setTool('select');
+    select(null);
+    align = { from, to: from.map(() => null), active: 0, base: structuredClone(store.map) };
+    refresh();
+    say('Vier Marken: Zieh sie nacheinander auf die echten Ecken an der Wand. Umschalt halten für feine Bewegung, Tab wechselt zur nächsten.');
+  }
+  function endAlign(keep: boolean): void {
+    if (!align) return;
+    if (!keep) store.map = align.base;
+    align = null;
+    changed();
+    refresh();
+    if (keep) say('Der Raum sitzt. Einzelne Ecken kannst du wie immer nachziehen, Strg+Z holt den alten Stand zurück.');
+  }
+  function markAt(i: number): Vec2 {
+    const a = align!;
+    return a.to[i] ?? fit(a.from, a.to, aspect)(a.from[i]);
+  }
+  function moveMark(i: number, to: Vec2): void {
+    if (!align) return;
+    align.to[i] = to;
+    store.map = moveMap(align.base, fit(align.from, align.to, aspect));
+  }
+  const marks = (): Frame['marks'] => align && align.from.map((_, i) => ({ ...markAt(i), on: i === align!.active, set: align!.to[i] !== null }));
 
   const canvas = el('canvas');
   const overlay = el('canvas', { className: 'overlay', tabIndex: 0 });
@@ -145,14 +270,30 @@ export function startEditor(): void {
     el('strong', { textContent: 'Zieh deine erste Fläche auf' }),
     'Wähle links Viereck, Kreis oder freie Form und zeichne hier, wo an der Wand etwas leuchten soll.',
   );
-  const stage = el('div', { className: 'stage' }, canvas, overlay, empty);
+  const aura = el('canvas', { className: 'aura', width: 48, height: 27 });
+  const stage = el('div', { className: 'stage' }, aura, canvas, overlay, empty);
   const tip = el('p', { className: 'tip' });
-  const main = el('main', {}, stage, tip);
-
-  const effects = el('div', { className: 'effects' });
-  const controls = el('div', { className: 'controls' });
+  const zoomText = button('100 %', 'Ganzes Bild zeigen (0)', () => { view = WHOLE; });
+  const zoomFit = button('Auswahl', 'Auswahl groß zeigen (F)', () => zoomTo());
+  const snapToggle = el('input', { type: 'checkbox', checked: true, onchange: () => { snapping = snapToggle.checked; } });
+  const zoomBar = el('div', { className: 'row zoom' },
+    button('−', 'Verkleinern (Minus oder Mausrad)', () => zoomBy(1 / 1.5)), zoomText, button('+', 'Vergrößern (Plus oder Mausrad)', () => zoomBy(1.5)), zoomFit,
+    el('label', { title: 'Punkte springen an Ecken und Kanten anderer Flächen. Mit gedrückter Alt-Taste kurz aus.' }, snapToggle, ' Einrasten'));
+  const under = el('div', { className: 'under' }, zoomBar, tip);
+  const media = new MediaPool();
+  const program = timeline({ map: () => store.map, selected: () => selected, select, changed, refresh, say });
+  const looks = lookPanel({
+    active, chosen, surfaces, changed, refresh, say, duplicate, media,
+    usesMedia: (id) => store.maps.some((m) => usedMedia(m).has(id)),
+  });
+  const main = el('main', {}, stage, under, program.element);
   const qr = el('canvas', { width: 480, height: 480, className: 'qr' });
-  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => button(g.name, g.text, () => chooseGame(g.id))));
+  const gameChoice = el('div', { className: 'games' }, ...GAMES.map((g) => {
+    const b = button(g.name, g.text, () => chooseGame(g.id));
+    b.prepend(gameIcon(g.id));
+    return b;
+  }));
+  const step = (n: number, words: string): HTMLElement => el('h2', {}, el('b', { textContent: String(n) }), words);
   const gameText = el('p', { className: 'none' });
   const gameHint = el('p', { className: 'none' });
   const players = el('ul', { className: 'players' });
@@ -182,13 +323,13 @@ export function startEditor(): void {
     'div', { className: 'game-panel controls' },
     gameChoice, gameText,
     el('div', { className: 'controls' },
-      el('h2', { textContent: '1. Spielfeld eingrenzen' }),
+      step(1, 'Spielfeld eingrenzen'),
       el('div', { className: 'row' },
         button('Grenzen ziehen', 'Kanten und Ecken des Spielfelds verschieben, unten liegt der Boden', () => setTool('field')),
         button('Ganzes Bild', 'Spielfeld wieder so groß wie das Beamerbild machen', () => { store.map.field = fullField(); changed(); })),
     ),
     el('div', { className: 'controls' },
-      el('h2', { textContent: '2. Level erstellen' }),
+      step(2, 'Level erstellen'),
       el('div', { className: 'row wide' }, el('button', { className: 'primary make', textContent: 'Level erstellen', title: 'Verteilt passende Elemente und Stufen auf deine Flächen. Noch einmal klicken würfelt neu.', onclick: makeLevel }), densitySelect),
       el('label', { className: 'check', title: 'Fügt fehlende Stufen von selbst hinzu, auch wenn du später Flächen verschiebst' }, autoSteps, ' Stufen automatisch ergänzen'),
       lostText, addSteps,
@@ -203,11 +344,12 @@ export function startEditor(): void {
       }),
     ),
     roles,
-    el('div', { className: 'controls elements' }, el('h2', { textContent: '3. Elemente auf die Flächen ziehen' }), palette),
+    el('div', { className: 'controls elements' }, step(3, 'Elemente auf die Flächen ziehen'), palette),
     ruleRows,
     el('div', { className: 'controls' },
-      el('h2', { textContent: '5. Spielen' }), qr, gameHint, players, startRound, endRound,
+      step(5, 'Spielen'), qr, gameHint, players,
       el('label', { title: 'Kleiner für enge Regale, größer für eine leere Wand' }, 'Größe der Figuren', figureSize)),
+    el('div', { className: 'launch' }, startRound, endRound),
   );
   const scanQr = el('canvas', { width: 480, height: 480 });
   const scanText = el('p', {});
@@ -216,13 +358,13 @@ export function startEditor(): void {
   document.body.className = 'editor';
   document.body.append(
     header,
-    el('aside', { className: 'left' }, el('h2', { textContent: 'Fläche zeichnen' }), toolbar,
-      el('button', { className: 'scan-start', textContent: 'Mit dem Handy scannen', title: 'Der Beamer zeigt Streifen, das Handy filmt sie. Danach tippst du deine Möbel auf dem Foto an.', onclick: () => setScanning(true) }), el('h2', { textContent: 'Flächen' }), list, grouping, el('h2', { textContent: 'Stimmung für alle' }), moods),
+    el('aside', { className: 'left' }, el('h2', { textContent: 'Fläche zeichnen' }), toolbar, shapes,
+      el('button', { className: 'scan-start', title: 'Der Beamer zeigt Streifen, das Handy filmt sie. Danach tippst du deine Möbel auf dem Foto an.', onclick: () => setScanning(true) }, symbol('scan'), 'Mit dem Handy scannen'), el('h2', { textContent: 'Flächen' }), list, grouping, el('h2', { textContent: 'Beamer steht anders?' }), alignBox, el('div', { className: 'only-show' }, el('h2', { textContent: 'Musik' }), soundBox, el('h2', { textContent: 'Stimmung für alle' }), moods)),
     main,
-    el('aside', { className: 'right' }, el('div', { className: 'show-panel' }, controls, el('h2', { textContent: 'Animationen' }), effects), gamePanel),
+    el('aside', { className: 'right' }, el('div', { className: 'show-panel' }, looks.controls, el('h2', { textContent: 'Animationen' }), looks.gallery), gamePanel),
   );
 
-  const renderer = new Renderer(canvas);
+  const renderer = new Renderer(canvas, media);
   const ctx = overlay.getContext('2d')!;
 
   // ---------- Spielemodus ----------
@@ -259,6 +401,8 @@ export function startEditor(): void {
       if (TOOLS.find((t) => t.id === tool)?.game) tool = 'select';
       if (active()?.role === 'step') selected = null;
     }
+    if (align) endAlign(false);
+    if (mode === 'game') program.stop();
     document.body.classList.toggle('playing', mode === 'game');
     [...modes.children].forEach((b, i) => b.classList.toggle('on', (i === 0) === (mode === 'show')));
     refresh();
@@ -319,7 +463,7 @@ export function startEditor(): void {
   function refreshRules(): void {
     const { rules } = store.map;
     ruleRows.replaceChildren(
-      el('h2', { textContent: '4. Spieleinstellungen' }),
+      step(4, 'Spieleinstellungen'),
       ...rulesOf(gameId).map((o) => dial(o, rules[o.key], (v) => { rules[o.key] = v; })),
       button('Standardwerte', 'Alle Spieleinstellungen zurücksetzen', () => { store.map.rules = defaultRules(); changed(); refreshRules(); }),
     );
@@ -347,13 +491,37 @@ export function startEditor(): void {
   }
 
   let openAt: { x: number; y: number } | null = null;
+  let openSpot: Spot | null = null;
   function closePopup(): void {
     popup.hidden = true;
     openAt = null;
   }
-  const reopen = (): void => { if (openAt) openPopup(openAt); };
+  const reopen = (): void => {
+    if (!openAt) return;
+    const { scrollTop } = popup;
+    openPopup(openAt);
+    popup.scrollTop = scrollTop;
+  };
+  /** Ändert Umrisse. Bekommt ein Möbel andere Kanten, suchen sich seine Elemente am alten Platz eine neue. */
+  function reshape(work: () => void): void {
+    const count = (s: Surface): number => shapeOf(s, aspect)?.outline.length ?? 0;
+    const before = new Map(surfaces().map((s) => [s.id, count(s)]));
+    const spots = elements().flatMap((e) => (e.host ? [{ e, at: placed(e.id)! }] : []));
+    work();
+    const now = new Map(surfaces().map((s) => [s.id, count(s)]));
+    for (const { e, at } of spots) {
+      const id = e.host!.surface;
+      if (before.has(id) && before.get(id) !== now.get(id)) { delete e.host; Object.assign(e, snap(e.type, at, store.map, aspect)); }
+    }
+  }
+  function choose(ids: string[]): void {
+    select(ids[0] ?? null);
+    also = new Set(ids.slice(1));
+    refresh();
+  }
   /** Menü zum Gewählten: Element, Anzeige oder Fläche. */
-  function openPopup(at: { x: number; y: number }): void {
+  function openPopup(at: { x: number; y: number }, spot: Spot | null = null): void {
+    openSpot = spot;
     const e = activeElement();
     const s = active();
     const title = (words: string): HTMLElement => el('h2', { textContent: words });
@@ -368,29 +536,44 @@ export function startEditor(): void {
         button('Ausblenden', 'Holst du aus der Auswahl rechts zurück', () => { spot.hidden = true; panelId = null; closePopup(); changed(); }),
       ];
     } else if (s) {
-      const some = chosen();
       const roleSelect = el('select', {}, ...rolesFor(s.kind).map((r) => el('option', { value: r.id, textContent: r.name })));
       roleSelect.value = s.role;
       roleSelect.onchange = () => { setRole(roleSelect.value as Role); };
+      const items = surfaceMenu({
+        chosen, active, surfaces, dial, tint, reshape, choose, say, duplicate,
+        setSurfaces: (next) => { store.map.surfaces = next; },
+        aspect: () => aspect,
+        saved: () => { changed(); refresh(); },
+        done: () => { changed(); refresh(); reopen(); },
+        page: showPopup,
+        back: reopen,
+        close: closePopup,
+        zoomTo, copy: copyChosen, remove: removeChosen, group,
+      }, openSpot);
       parts = [
-        title(some.length > 1 ? `${some.length} Flächen` : s.name),
-        el('label', { className: 'dial' }, el('span', { textContent: 'Bedeutung' }), roleSelect),
+        items[0],
+        ...(mode === 'game' ? [el('label', { className: 'dial' }, el('span', { textContent: 'Bedeutung' }), roleSelect)] : []),
+        ...items.slice(1),
         ...(glows(s) ? [
+          el('h3', { textContent: 'Licht' }),
           tint('Farbe 1', s.color1, (v) => { chosen().forEach((o) => { o.color1 = v; }); }),
           tint('Farbe 2', s.color2, (v) => { chosen().forEach((o) => { o.color2 = v; }); }),
           dial({ key: 'intensity', label: 'Helligkeit', min: 0, max: 1.5, step: 0.05, def: 1 }, s.intensity, (v) => { chosen().forEach((o) => { o.intensity = v; }); }),
         ] : []),
-        el('div', { className: 'row' },
-          button('Duplizieren', 'Fläche kopieren (Strg+D)', () => { closePopup(); duplicate(); }),
-          button('Löschen', 'Entfernen (Entf)', () => { closePopup(); removeChosen(); })),
       ];
     }
     if (!parts.length) return closePopup();
     openAt = at;
+    showPopup(parts);
+  }
+  function showPopup(parts: HTMLElement[]): void {
+    if (!openAt) return;
+    const at = openAt;
     popup.replaceChildren(...parts);
     popup.hidden = false;
+    popup.scrollTop = 0;
     // Neben dem Zeiger, damit das Element sichtbar bleibt, und immer ganz im Bild.
-const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 32 - popup.offsetWidth;
+    const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 32 - popup.offsetWidth;
     popup.style.left = `${Math.max(8, beside)}px`;
     popup.style.top = `${Math.max(8, Math.min(at.y + 8, innerHeight - popup.offsetHeight - 8))}px`;
   }
@@ -493,6 +676,9 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
 
   // ---------- Zustand ----------
   function changed(): void {
+    // Während des Anpassens zählt erst das Ergebnis als ein Schritt.
+    if (align) return;
+    syncProgram(store.map);
     const now = JSON.stringify(store.map);
     if (now === snapshot) return;
     undo.push(snapshot);
@@ -508,6 +694,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   }
 
   function travel(from: string[], to: string[]): void {
+    if (align) return endAlign(false);
     const state = from.pop();
     if (!state) return;
     to.push(snapshot);
@@ -522,6 +709,8 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   }
 
   function switched(): void {
+    align = null;
+    program.stop();
     undo = [];
     redo = [];
     snapshot = JSON.stringify(store.map);
@@ -530,6 +719,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     elementId = null;
     corner = null;
     draft = [];
+    view = WHOLE;
     persist();
     refresh();
   }
@@ -540,10 +730,30 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     switched();
   }
 
-  function exportRoom(): void {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(store.map, null, 2)], { type: 'application/json' }));
+  function usedMedia(map: RoomMap): Set<string> {
+    return new Set([...map.surfaces, ...(map.program?.scenes.flatMap((o) => Object.values(o.parts)) ?? [])].flatMap(mediaOf));
+  }
+
+  async function exportRoom(): Promise<void> {
+    const files = [...usedMedia(store.map)].flatMap((id) => media.get(id) ?? []);
+    const small = files.reduce((sum, f) => sum + f.blob.size, 0) <= MAX_EMBED;
+    const packed = small ? await Promise.all(files.map(async ({ id, name, blob }) => ({ id, name, data: await toDataUrl(blob) }))) : [];
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...store.map, ...(packed.length ? { media: packed } : {}) })], { type: 'application/json' }));
     el('a', { href: url, download: `${store.map.name.replace(/[\\/:*?"<>|]/g, '-') || 'Raum'}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (!small) say('Der Raum ist gesichert, aber ohne Bilder und Videos, weil sie zusammen zu groß sind. In diesem Browser bleiben sie erhalten.');
+  }
+
+  /** Holt mitgesicherte Bilder und Videos aus einer Raumdatei. */
+  function importMedia(raw: unknown): void {
+    const list = (raw as { media?: unknown } | null)?.media;
+    for (const m of Array.isArray(list) ? (list as Partial<Record<'id' | 'name' | 'data', unknown>>[]) : []) {
+      const blob = fromDataUrl(m?.data);
+      if (!blob || typeof m.id !== 'string' || !/^[a-z0-9]{1,20}$/.test(m.id) || media.get(m.id)) continue;
+      const item = { id: m.id, name: String(m.name ?? 'Bild').slice(0, 60), blob };
+      media.add(item);
+      void saveMedia(item).catch(() => say('Ein Bild konnte nicht im Browser gespeichert werden.'));
+    }
   }
 
   function select(id: string | null): void {
@@ -575,7 +785,8 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   }
 
   function addSurface(kind: SurfaceKind, points: Vec2[], step = false): void {
-    const s = createSurface(kind, points, surfaces(), step ? 'Hilfslinie' : undefined);
+    const s = createSurface(kind, points, surfaces(), step ? 'Hilfslinie' : kind === 'shape' ? formById(formId)?.name : undefined);
+    if (kind === 'shape') s.form = formId;
     if (step) s.role = 'step';
     also.clear();
     elementId = null;
@@ -607,37 +818,61 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
       changed();
       return refresh();
     }
-    const s = active();
-    if (!s) return;
-    const copy: Surface = {
-      ...structuredClone(s),
-      id: newId(),
-      name: `${s.name} Kopie`.slice(0, 60),
-      seed: Math.random() * 100,
-      points: s.points.map((p) => ({ x: p.x + 0.03, y: p.y + 0.04 })),
-    };
-    delete copy.group;
-    surfaces().push(copy);
-    select(copy.id);
+    paste(chosen(), 0.03);
+  }
+
+  /** Legt Kopien an und wählt sie aus. */
+  function paste(from: Surface[], shift: number): void {
+    if (!from.length) return;
+    const names = new Set(surfaces().map((s) => s.name));
+    const groups = new Map<string, string>();
+    const made = from.map((s) => {
+      const base = s.name.replace(/ Kopie( \d+)?$/, '').slice(0, 45);
+      let name = `${base} Kopie`;
+      for (let n = 2; names.has(name); n++) name = `${base} Kopie ${n}`;
+      names.add(name);
+      const copy = copyOf(s, name);
+      // Eine ganz kopierte Gruppe bleibt unter sich eine Gruppe.
+      if (s.group && from.length > 1) {
+        if (!groups.has(s.group)) groups.set(s.group, newId());
+        copy.group = groups.get(s.group);
+      }
+      return Object.assign(copy, movePoints(copy, (p) => ({ x: p.x + shift, y: p.y + shift * 1.33 })));
+    });
+    surfaces().push(...made);
+    choose(made.map((s) => s.id));
     changed();
+  }
+  function copyChosen(): void {
+    clip = structuredClone(chosen());
+    if (clip.length) say(`${clip.length === 1 ? 'Kopiert' : `${clip.length} Flächen kopiert`}. Strg+V fügt ein, auch in einem anderen Raum.`);
+  }
+
+  /** Beim Durchwürfeln bleiben eigene Bilder und Texte liegen, andere Ebenen passen nicht mehr dazu. */
+  function keepOwn(s: Surface): void {
+    s.layers = s.layers?.filter((l) => effectById(l.effect).source);
+    if (!s.layers?.length) delete s.layers;
   }
 
   function applyMood(mood: Mood): void {
     const shift = Math.floor(Math.random() * mood.effects.length);
     surfaces().forEach((s, i) => {
+      if (effectById(s.effect).source) return;
       const [color1, color2] = mood.palettes[(i + shift) % mood.palettes.length];
       Object.assign(s, lookFor(mood.effects[(i + shift) % mood.effects.length]), { color1, color2 });
+      keepOwn(s);
     });
     changed();
     refresh();
   }
 
   function surprise(): void {
-    const animations = EFFECTS.filter((e) => !e.tool);
     const palettes = MOODS.flatMap((m) => m.palettes);
     surfaces().forEach((s) => {
+      if (effectById(s.effect).source) return;
       const [color1, color2] = pick(palettes);
-      Object.assign(s, lookFor(pick(animations).id), { color1, color2, scale: 0.7 + Math.random(), speed: 0.6 + Math.random() });
+      Object.assign(s, lookFor(pick(ANIMATIONS).id), { color1, color2, scale: 0.7 + Math.random(), speed: 0.6 + Math.random() });
+      keepOwn(s);
     });
     changed();
     refresh();
@@ -655,7 +890,8 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   function refreshTools(): void {
     clearTimeout(sayTimer);
     toolButtons.forEach((b, i) => b.classList.toggle('on', TOOLS[i].id === tool));
-    tip.textContent = TOOLS.find((t) => t.id === tool)!.tip;
+    shapeButtons.forEach((b, i) => b.classList.toggle('on', tool === 'shape' && FORMS[i].id === formId));
+    tip.textContent = TOOLS.find((t) => t.id === tool)?.tip ?? SHAPE_TIP;
     tip.classList.remove('alert');
     overlay.style.cursor = tool === 'select' ? 'default' : 'crosshair';
   }
@@ -672,7 +908,9 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     moods.querySelectorAll('button').forEach((b) => (b.disabled = !surfaces().length));
     list.replaceChildren(...[...shown()].reverse().map(surfaceRow));
     if (!shown().length) list.append(el('li', { className: 'none', textContent: 'Noch keine' }));
-    refreshControls();
+    looks.refresh();
+    program.refresh();
+    refreshAlign();
     refreshRoles();
     refreshRules();
     refreshGrouping();
@@ -682,9 +920,11 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
 
   function surfaceRow(s: Surface): HTMLLIElement {
     const at = surfaces().indexOf(s);
-    const act = (textContent: string, label: string, run: () => void): HTMLButtonElement =>
-      el('button', { textContent, title: label, ariaLabel: `${s.name}: ${label}`, onclick: (e) => { e.stopPropagation(); run(); } });
-    const up = act('↑', 'nach vorne', () => {
+    const act = (name: SymbolName, label: string, run: () => void): HTMLButtonElement =>
+      el('button', { title: label, ariaLabel: `${s.name}: ${label}`, onclick: (e) => { e.stopPropagation(); run(); } }, symbol(name));
+    const tint = el('i', { className: 'tint' });
+    if (glows(s)) tint.style.background = `linear-gradient(${s.color1}, ${s.color2})`;
+    const up = act('up', 'nach vorne', () => {
       surfaces().splice(at, 1);
       surfaces().splice(at + 1, 0, s);
       changed();
@@ -693,90 +933,24 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     up.disabled = at === surfaces().length - 1;
     return el(
       'li',
-      { className: chosen().includes(s) ? 'on' : '', onclick: (e) => (e.ctrlKey || e.metaKey ? toggle(s.id) : select(s.id)) },
-      act(s.visible ? '●' : '○', s.visible ? 'ausblenden' : 'einblenden', () => { s.visible = !s.visible; changed(); refresh(); }),
+      {
+        className: chosen().includes(s) ? 'on' : '', title: 'Rechtsklick öffnet alle Einstellungen',
+        onclick: (e) => (e.ctrlKey || e.metaKey ? toggle(s.id) : select(s.id)),
+        oncontextmenu: (e) => {
+          e.preventDefault();
+          if (align) return;
+          if (!chosen().includes(s)) select(s.id);
+          elementId = null;
+          panelId = null;
+          openPopup({ x: e.clientX, y: e.clientY });
+        },
+      },
+      tint,
+      act(s.visible ? 'eye' : 'hidden', s.visible ? 'ausblenden' : 'einblenden', () => { s.visible = !s.visible; changed(); refresh(); }),
       el('span', { className: 'name', textContent: s.group ? `⛓ ${s.name}` : s.name }),
       up,
-      act('✕', 'löschen', () => removeSurface(s.id)),
+      act('close', 'löschen', () => removeSurface(s.id)),
     );
-  }
-
-  function refreshControls(): void {
-    const s = active();
-    effects.querySelectorAll<HTMLElement>('button').forEach((b) => b.classList.toggle('on', b.dataset.effect === s?.effect));
-    effects.classList.toggle('disabled', !s);
-    if (!s) {
-      controls.replaceChildren(el('h2', { textContent: 'Einstellungen' }), el('p', { className: 'none', textContent: 'Wähle eine Fläche aus.' }));
-      return;
-    }
-    const name = el('input', { value: s.name, maxLength: 60, ariaLabel: 'Name der Fläche' });
-    name.onchange = () => { s.name = name.value.trim() || s.name; changed(); refresh(); };
-    const slider = (label: string, key: 'speed' | 'scale' | 'intensity', min: number, max: number): HTMLLabelElement => {
-      const input = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05' });
-      input.value = String(s[key]);
-      input.oninput = () => { chosen().forEach((o) => { o[key] = Number(input.value); }); };
-      input.onchange = changed;
-      return el('label', {}, label, input);
-    };
-    const swatch = (label: string, key: 'color1' | 'color2'): HTMLLabelElement => {
-      const input = el('input', { type: 'color', value: s[key] });
-      input.oninput = () => { chosen().forEach((o) => { o[key] = input.value; }); };
-      input.onchange = changed;
-      return el('label', {}, label, input);
-    };
-    controls.replaceChildren(
-      el('h2', { textContent: 'Einstellungen' }),
-      name,
-      el('div', { className: 'swatches' }, swatch('Farbe 1', 'color1'), swatch('Farbe 2', 'color2')),
-      slider('Tempo', 'speed', 0, 3),
-      slider('Größe', 'scale', 0.3, 3),
-      slider('Helligkeit', 'intensity', 0, 1.5),
-      el('div', { className: 'row' },
-        button('Duplizieren', 'Fläche kopieren (Strg+D)', duplicate),
-        button('Look auf alle', 'Animation, Farben und Regler auf alle Flächen übertragen', () => {
-          const { effect, color1, color2, speed, scale, intensity } = s;
-          const look: Look = { effect, color1, color2, speed, scale, intensity };
-          surfaces().forEach((other) => Object.assign(other, look));
-          changed();
-          refresh();
-        }),
-      ),
-    );
-  }
-
-  // ---------- Animationsgalerie ----------
-  const thumbCanvas = document.createElement('canvas');
-  thumbCanvas.width = 176;
-  thumbCanvas.height = 99;
-  const thumbRenderer = new Renderer(thumbCanvas);
-  const thumbs = EFFECTS.map((e) => {
-    const preview = el('canvas', { width: 176, height: 99 });
-    const surface: Surface = {
-      ...lookFor(e.id), id: e.id, name: '', kind: 'quad', role: 'deco', visible: true, seed: 7,
-      points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
-      scale: 2.2,
-    };
-    const b = el('button', {
-      onclick: () => {
-        const s = active();
-        if (!s) return say('Zeichne oder wähle zuerst eine Fläche.');
-        for (const o of chosen()) {
-          const { speed, scale, intensity } = o;
-          Object.assign(o, lookFor(e.id), { speed, scale, intensity });
-        }
-        changed();
-        refreshControls();
-      },
-    }, preview, e.name);
-    b.dataset.effect = e.id;
-    effects.append(b);
-    return { surface, ctx: preview.getContext('2d')! };
-  });
-  let nextThumb = 0;
-  function drawThumb(): void {
-    const t = thumbs[nextThumb++ % thumbs.length];
-    thumbRenderer.draw([t.surface], 16 / 9, clock());
-    t.ctx.drawImage(thumbCanvas, 0, 0);
   }
 
   // ---------- Elemente zum Ziehen ----------
@@ -828,7 +1002,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   addEventListener('pointermove', (e) => {
     if (!carryPanel) return;
     const p = place(e);
-    if (p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1) Object.assign(store.map.panels[carryPanel], p);
+    if (onStage(e)) Object.assign(store.map.panels[carryPanel], p);
   });
   const endPanel = (): void => { if (carryPanel) { carryPanel = null; changed(); } };
   addEventListener('pointerup', endPanel);
@@ -855,7 +1029,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   addEventListener('pointermove', (e) => {
     if (!carry) return;
     const p = place(e);
-    const over = p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+    const over = onStage(e);
     if (over && !carry.id) carry.id = dropElement(carry.type, p);
     if (over && carry.id) moveElement(carry.id, p);
     else if (!over && carry.id) {
@@ -888,7 +1062,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   const elementAt = (p: Vec2): string | null => {
     if (mode !== 'game' || gameId === 'tanks') return null;
     const v = virtual(p);
-    const reach = Math.max(36 * figure, (16 * VIRTUAL_HEIGHT) / overlay.clientHeight);
+    const reach = Math.max(36 * figure, 16 * perPixel());
     return [...currentLevel().elements].reverse().find((e) => {
       const up = ELEMENTS[e.type].mount === 'free' ? 0 : 24 * figure;
       return Math.hypot(e.x + e.n.x * up - v.x, e.y + e.n.y * up - v.y) < reach;
@@ -898,9 +1072,45 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   // ---------- Maus ----------
   const place = (e: MouseEvent): Vec2 => {
     const r = overlay.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    return { x: view.x + (e.clientX - r.left) / r.width / view.k, y: view.y + (e.clientY - r.top) / r.height / view.k };
   };
-  const px = (p: Vec2): Vec2 => ({ x: p.x * overlay.clientWidth, y: p.y * overlay.clientHeight });
+  const onStage = (e: MouseEvent): boolean => {
+    const r = overlay.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  };
+  /** Virtuelle Pixel je Bildschirmpixel; mit Zoom entsprechend weniger. */
+  const perPixel = (): number => VIRTUAL_HEIGHT / overlay.clientHeight / view.k;
+  function zoomBy(factor: number, at: Vec2 = { x: view.x + 0.5 / view.k, y: view.y + 0.5 / view.k }): void {
+    view = zoomAt(view, at, factor);
+  }
+  function zoomTo(): void {
+    const some = chosen();
+    view = some.length ? viewOf(some.flatMap((s) => shapeOf(s, aspect)?.outline ?? []).map(share)) : WHOLE;
+  }
+  const share = (v: Vec2): Vec2 => ({ x: v.x / (VIRTUAL_HEIGHT * aspect), y: v.y / VIRTUAL_HEIGHT });
+  /** Zieht einen Punkt an andere Flächen, wenn Einrasten an ist. Umschalt (fein) und Alt schalten es kurz ab. */
+  function stick(p: Vec2, e: PointerEvent, moving: Surface[] = []): Vec2 {
+    snapped = null;
+    if (!snapping || e.altKey || e.shiftKey) return p;
+    const found = snapPoint(p, shown().filter((s) => s.visible && !moving.includes(s)), aspect, 9 * perPixel());
+    snapped = found.at;
+    return found.p;
+  }
+  /** Kante der Fläche unter dem Zeiger, auch wenn sie rund ist. */
+  function edgeAt(s: Surface, p: Vec2, reach = 10): number {
+    let best = -1;
+    s.points.forEach((_, i) => {
+      if (s.kind === 'line' && i === s.points.length - 1) return;
+      const [a, b] = [px(s.points[i]), px(s.points[(i + 1) % s.points.length])];
+      const n = s.bends?.[i] ? 16 : 1;
+      for (let k = 0; k < n; k++) {
+        const d = distance(nearestOn(onArc(a, b, s.bends?.[i] ?? 0, k / n), onArc(a, b, s.bends?.[i] ?? 0, (k + 1) / n), px(p)), px(p));
+        if (d < reach) [best, reach] = [i, d];
+      }
+    });
+    return best;
+  }
+  const px = (p: Vec2): Vec2 => ({ x: p.x * overlay.clientWidth * view.k, y: p.y * overlay.clientHeight * view.k });
   const cornerAt = (points: Vec2[], p: Vec2): number => {
     const near = points.map((c, i) => ({ i, d: distance(px(c), px(p)) })).filter((c) => c.d < 14).sort((a, b) => a.d - b.d);
     return near[0]?.i ?? -1;
@@ -910,10 +1120,15 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     return [...shown()].reverse().find((s) => {
       if (!s.visible) return false;
       // Linien sind dünn, deshalb zählt auch knapp daneben.
-      if (s.kind === 'line') return s.points.some((a, i) => i > 0 && distance(nearestOn(px(s.points[i - 1]), px(a), px(p)), px(p)) < 9);
+      if (s.kind === 'line') return edgeAt(s, p, 9) >= 0;
       const shape = shapeOf(s, aspect);
       return shape && contains(shape.outline, v);
     });
+  };
+  /** Umschalt beim Aufziehen: gleich hoch wie breit. */
+  const squared = (a: Vec2, b: Vec2): Vec2 => {
+    const size = Math.max(Math.abs(b.x - a.x) * aspect, Math.abs(b.y - a.y));
+    return { x: a.x + (Math.sign(b.x - a.x) * size) / aspect, y: a.y + Math.sign(b.y - a.y) * size };
   };
   const rectangle = (a: Vec2, b: Vec2): Vec2[] => {
     const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
@@ -945,7 +1160,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   const stepAt = (p: Vec2): string | null => {
     if (mode !== 'game') return null;
     const v = virtual(p);
-    const reach = (13 * VIRTUAL_HEIGHT) / overlay.clientHeight;
+    const reach = 13 * perPixel();
     if (store.map.autoSteps && currentLevel().platforms.some((f) => f.made && distance(nearestOn(f.a, f.b, v), v) < reach)) fixSteps();
     return [...surfaces()].reverse().find((s) => s.role === 'step' && s.visible
       && s.points.some((a, i) => i > 0 && distance(nearestOn(virtual(s.points[i - 1]), virtual(a), v), v) < reach))?.id ?? null;
@@ -959,29 +1174,70 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     .sort((a, b) => a.w * a.h * store.map.panels[a.id].scale ** 2 - b.w * b.h * store.map.panels[b.id].scale ** 2)[0]?.id ?? null;
   overlay.addEventListener('wheel', (e) => {
     const at = mode === 'game' && panelId && panelAt(place(e)) === panelId ? panelId : null;
-    if (!at) return;
     e.preventDefault();
+    if (!at) {
+      // Touchpads melden das Aufziehen mit zwei Fingern als kleines Rad mit Strg.
+      const lines = e.deltaMode === 1 ? 33 : 1;
+      return zoomBy(Math.exp(-Math.max(-300, Math.min(300, e.deltaY * lines)) * (e.ctrlKey && Math.abs(e.deltaY) < 40 ? 0.01 : 0.002)), place(e));
+    }
     const spot = store.map.panels[at];
     spot.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, spot.scale * (e.deltaY < 0 ? 1.06 : 1 / 1.06)));
     changed();
   }, { passive: false });
   const closeDraft = (): void => {
-    if (draft.length >= 3) addSurface('polygon', draft);
+    if (draft.length < 3) return;
+    addSurface('polygon', tool === 'paint' ? painted(draft) : draft);
+  };
+
+  /** Gemalter Umriss mit so wenigen Punkten, dass man ihn noch bearbeiten kann. */
+  const painted = (points: Vec2[]): Vec2[] => simplify(points.map(virtual), Math.max(0.4, 0.8 * perPixel())).map(share);
+  /** Hängt einen Punkt an den Strich. Schließt er sich damit, ist die Fläche fertig. */
+  function paint(p: Vec2): boolean {
+    const last = draft[draft.length - 1];
+    if (last && distance(px(last), px(p)) < 3) return false;
+    draft.push(p);
+    const loop = closedLoop(draft.map(virtual), 9 * perPixel(), (18 * perPixel()) ** 2);
+    if (!loop) return false;
+    addSurface('polygon', painted(loop.map(share)));
+    say('Fertig. Ecken ziehst du einzeln, Rechtsklick bietet Glätten, Begradigen und mehr.');
+    return true;
+  }
+  const startPan = (e: PointerEvent): void => {
+    overlay.setPointerCapture(e.pointerId);
+    drag = { kind: 'pan', from: { x: e.clientX, y: e.clientY }, view };
   };
 
   overlay.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button === 1) {
+      e.preventDefault();
+      if (!drag) startPan(e);
+      return;
+    }
+    if (e.button !== 0 || drag) return;
     e.preventDefault();
     overlay.focus();
     const p = place(e);
     hover = p;
+    if (align) {
+      const near = align.from.map((_, i) => ({ i, d: distance(px(markAt(i)), px(p)) })).sort((a, b) => a.d - b.d)[0];
+      if (near.d > 40) return view.k > 1 ? startPan(e) : undefined;
+      align.active = near.i;
+      const at = markAt(near.i);
+      overlay.setPointerCapture(e.pointerId);
+      drag = { kind: 'mark', index: near.i, start: p, origin: at, moved: false };
+      return;
+    }
     if (tool === 'polygon') {
       if (draft.length >= 3 && cornerAt([draft[0]], p) === 0) return closeDraft();
-      if (cornerAt(draft, p) < 0) draft.push(p);
+      if (cornerAt(draft, p) < 0) draft.push(stick(p, e));
       if (draft.length === MAX_POINTS) closeDraft();
       return;
     }
     overlay.setPointerCapture(e.pointerId);
+    if (tool === 'paint') {
+      if (!paint(p)) drag = { kind: 'paint' };
+      return;
+    }
     if (tool === 'field') return grabField(p);
     if (tool === 'step') {
       const near = stepAt(p);
@@ -989,12 +1245,13 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
         setTool('select');
         select(near);
         const line = active()!;
-        drag = { kind: 'move', start: p, origin: new Map([[line.id, structuredClone(line.points)]]), moved: false };
+        drag = { kind: 'move', start: p, origin: new Map([[line.id, structuredClone({ points: line.points })]]), moved: false };
         return;
       }
     }
     if (tool !== 'select') {
-      drag = { kind: 'draw', start: p, end: p };
+      const at = tool === 'step' ? p : stick(p, e);
+      drag = { kind: 'draw', start: at, end: at };
       return;
     }
     const current = active();
@@ -1002,6 +1259,12 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     if (current && index >= 0) {
       corner = index;
       drag = { kind: 'corner', index, start: p, origin: structuredClone(current.points), moved: false };
+      return;
+    }
+    const handle = current && bendHandles(current, overlay.clientWidth * view.k, overlay.clientHeight * view.k, 44).find((o) => distance(px(o.p), px(p)) < 9);
+    if (handle) {
+      corner = null;
+      drag = { kind: 'bend', edge: handle.edge, start: p, moved: false };
       return;
     }
     const element = elementAt(p);
@@ -1034,12 +1297,14 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
       refresh();
     }
     corner = null;
-    if (hit) drag = { kind: 'move', start: p, origin: new Map(chosen().map((s) => [s.id, structuredClone(s.points)])), moved: false };
+    if (hit) drag = { kind: 'move', start: p, origin: new Map(chosen().map((s) => [s.id, structuredClone({ points: s.points, holes: s.holes })])), moved: false };
+    else if (view.k > 1) startPan(e);
   });
 
   overlay.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    drag = null;
+    if (align || drag) return;
+    if (draft.length >= 3) return closeDraft();
     const p = place(e);
     if (tool !== 'select') setTool('select');
     const element = elementAt(p);
@@ -1049,15 +1314,59 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     elementId = element;
     panelId = panel;
     refresh();
-    openPopup({ x: e.clientX, y: e.clientY });
+    const s = active();
+    const at = s ? cornerAt(s.points, p) : -1;
+    if (at >= 0) corner = at;
+    if (!element && !hit && !panel) return openEmpty({ x: e.clientX, y: e.clientY }, p);
+    openPopup({ x: e.clientX, y: e.clientY }, s && !framed(s) || s?.kind === 'quad' ? { corner: at, edge: edgeAt(s, p), at: p } : null);
   });
+  /** Menü auf leerer Stelle. */
+  function openEmpty(at: { x: number; y: number }, p: Vec2): void {
+    openAt = at;
+    const away = (run: () => void) => (): void => { closePopup(); run(); };
+    const start = (label: string, id: Tool): HTMLButtonElement => button(label, TOOLS.find((t) => t.id === id)!.tip, away(() => setTool(id)));
+    showPopup([
+      el('h2', { textContent: 'Hier ist noch nichts' }),
+      el('div', { className: 'row' }, start('Viereck', 'quad'), start('Freie Form', 'polygon'), start('Malen', 'paint')),
+      el('div', { className: 'row' },
+        ...(clip.length ? [button('Einfügen', 'Kopierte Flächen hier einfügen (Strg+V)', away(() => { paste(clip, 0); centerAt(p); }))] : []),
+        ...(shown().length ? [button('Alles auswählen', 'Alle Flächen auf einmal bearbeiten (Strg+A)', away(() => choose(shown().map((s) => s.id))))] : []),
+        button('Hier vergrößern', 'Ausschnitt um diese Stelle zeigen', away(() => zoomBy(Math.max(1.5, 4 / view.k), p))),
+        ...(view.k > 1 ? [button('Ganzes Bild', 'Zoom zurücksetzen (0)', away(() => { view = WHOLE; }))] : [])),
+    ]);
+  }
+  /** Schiebt die Auswahl mit ihrer Mitte an diese Stelle. */
+  function centerAt(p: Vec2): void {
+    const all = chosen().flatMap((s) => s.points);
+    const mid = (k: 'x' | 'y'): number => (Math.min(...all.map((o) => o[k])) + Math.max(...all.map((o) => o[k]))) / 2;
+    const [dx, dy] = [p.x - mid('x'), p.y - mid('y')];
+    for (const s of chosen()) Object.assign(s, movePoints(s, (o) => ({ x: o.x + dx, y: o.y + dy })));
+    changed();
+    refresh();
+  }
 
   overlay.addEventListener('pointermove', (e) => {
     const p = place(e);
     hover = p;
-    if (!drag) return;
+    if (!drag) {
+      // Schon vor dem Klick zeigen, wohin der nächste Punkt springt.
+      snapped = null;
+      if (tool !== 'select' && tool !== 'paint' && tool !== 'step' && tool !== 'field') hover = stick(p, e);
+      return;
+    }
+    if (drag.kind === 'pan') {
+      const { from, view: old } = drag;
+      view = keepView({ ...old, x: old.x - (e.clientX - from.x) / overlay.clientWidth / old.k, y: old.y - (e.clientY - from.y) / overlay.clientHeight / old.k });
+      return;
+    }
+    if (drag.kind === 'paint') {
+      // Bei schnellen Strichen liefert der Browser mehrere Zwischenpunkte auf einmal.
+      for (const step of e.getCoalescedEvents?.() ?? []) if (paint(place(step))) { drag = null; return; }
+      if (paint(p)) drag = null;
+      return;
+    }
     if (drag.kind === 'draw') {
-      drag.end = p;
+      drag.end = tool === 'step' ? p : tool !== 'line' && e.shiftKey ? squared(drag.start, p) : stick(p, e);
       return;
     }
     // Kleine Zitterer beim Anklicken sollen nichts verschieben.
@@ -1068,11 +1377,26 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     const dy = (p.y - drag.start.y) * k;
     if (drag.kind === 'element') return moveElement(drag.id, p);
     const shift = (o: Vec2): Vec2 => ({ x: o.x + dx, y: o.y + dy });
+    if (drag.kind === 'mark') return moveMark(drag.index, shift(drag.origin));
     if (drag.kind === 'move') {
-      for (const s of surfaces()) {
-        const from = drag.origin.get(s.id);
-        if (from) s.points = from.map(shift);
+      const { origin } = drag;
+      const moving = surfaces().filter((s) => origin.has(s.id));
+      // Die Ecke mit dem kürzesten Weg rastet ein und nimmt den Rest mit.
+      let pull = { x: 0, y: 0, d: Infinity };
+      let mark: Vec2 | null = null;
+      if (!moving.every((s) => s.role === 'step')) {
+        for (const o of [...origin.values()].flatMap((f) => f.points).slice(0, 200).map(shift)) {
+          const to = stick(o, e, moving);
+          if (snapped && distance(px(to), px(o)) < pull.d) [pull, mark] = [{ x: to.x - o.x, y: to.y - o.y, d: distance(px(to), px(o)) }, to];
+        }
+        snapped = mark;
       }
+      for (const s of moving) Object.assign(s, movePoints(origin.get(s.id)!, (o) => { const at = shift(o); return { x: at.x + pull.x, y: at.y + pull.y }; }));
+      return;
+    }
+    if (drag.kind === 'bend') {
+      const s = active();
+      if (s) setBend(s, drag.edge, bendTo(virtual(s.points[drag.edge]), virtual(s.points[(drag.edge + 1) % s.points.length]), virtual(p)));
       return;
     }
     if (drag.kind === 'panel') {
@@ -1088,13 +1412,22 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     }
     const { origin, index } = drag;
     const s = active();
-    if (s) s.points = origin.map((o, i) => (i === index ? shift(o) : o));
+    if (s) s.points = origin.map((o, i) => (i === index ? stick(shift(o), e, [s]) : o));
   });
 
   const endDrag = (): void => {
     const d = drag;
     drag = null;
-    if (!d) return;
+    snapped = null;
+    if (!d || d.kind === 'pan') return;
+    if (d.kind === 'paint') return draft.length > 2 ? say('Noch offen. Mal am Ende weiter bis zum Anfang, oder drück Enter zum Schließen.') : undefined;
+    if (d.kind === 'mark') {
+      // Auch nur angeklickt heißt: Diese Ecke stimmt schon.
+      if (!d.moved) moveMark(d.index, d.origin);
+      const open = align?.to.findIndex((t) => !t) ?? -1;
+      if (align && open >= 0) align.active = open;
+      return;
+    }
     if (d.kind !== 'draw') {
       changed();
       return d.kind === 'element' ? refreshRoles() : undefined;
@@ -1109,7 +1442,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     }
     const size = { x: Math.abs(px(d.end).x - px(d.start).x), y: Math.abs(px(d.end).y - px(d.start).y) };
     if (size.x < 8 || size.y < 8) return say('Halte die Maustaste gedrückt und zieh die Fläche auf.');
-    if (tool === 'quad' || tool === 'ellipse') addSurface(tool, rectangle(d.start, d.end));
+    if (tool === 'quad' || tool === 'ellipse' || tool === 'shape') addSurface(tool, rectangle(d.start, d.end));
   };
   overlay.addEventListener('pointerup', endDrag);
   overlay.addEventListener('pointercancel', endDrag);
@@ -1119,19 +1452,36 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     if (tool !== 'select' || !s || (s.kind !== 'line' && s.kind !== 'polygon') || s.points.length >= (s.kind === 'line' ? MAX_LINE : MAX_POINTS)) return;
     const p = place(e);
     if (cornerAt(s.points, p) >= 0) return;
-    const at = s.points.findIndex((a, i) => (i < s.points.length - 1 || s.kind === 'polygon') && distance(nearestOn(px(a), px(s.points[(i + 1) % s.points.length]), px(p)), px(p)) < 10);
+    const at = edgeAt(s, p);
     if (at < 0) return;
-    s.points.splice(at + 1, 0, p);
+    reshape(() => addPoint(s, at, p));
     corner = at + 1;
     changed();
   });
-  overlay.addEventListener('pointerleave', () => { if (!drag) hover = null; });
+  overlay.addEventListener('pointerleave', () => { if (!drag) { hover = null; snapped = null; } });
+
+  /** Nimmt den letzten Punkt oder das letzte Stück Strich zurück. */
+  function shorten(): void {
+    draft = tool === 'paint' ? draft.slice(0, -12) : draft.slice(0, -1);
+  }
 
   // ---------- Tastatur ----------
   addEventListener('keydown', (e) => {
     const target = e.target as HTMLElement;
-    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) return;
+    if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
     const key = e.key.toLowerCase();
+    if (align && !e.ctrlKey && !e.metaKey) {
+      const by = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key];
+      if (by) {
+        const k = (e.shiftKey ? 10 : 1) / VIRTUAL_HEIGHT;
+        const at = markAt(align.active);
+        moveMark(align.active, { x: at.x + (by[0] * k) / aspect, y: at.y + by[1] * k });
+      } else if (key === 'tab') align.active = (align.active + (e.shiftKey ? 3 : 1)) % 4;
+      else if (key === 'enter') endAlign(true);
+      else if (key === 'escape') endAlign(false);
+      if (by || key === 'tab' || key === 'enter') e.preventDefault();
+      if (key !== 'b') return;
+    }
     const gameKey = GAME_KEYS.includes(e.key);
     if (mode === 'game' && gameKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
@@ -1139,19 +1489,28 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
       return;
     }
     if (e.ctrlKey || e.metaKey) {
-      if (key === 'z') { e.preventDefault(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); }
+      if (key === 'z' && draft.length) { e.preventDefault(); shorten(); }
+      else if (key === 'z') { e.preventDefault(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); }
       else if (key === 'y') { e.preventDefault(); travel(redo, undo); }
       else if (key === 'd') { e.preventDefault(); duplicate(); }
+      else if (key === 'c') { if (chosen().length && !getSelection()?.toString()) { e.preventDefault(); copyChosen(); } }
+      else if (key === 'v') { if (clip.length) { e.preventDefault(); paste(clip, clip.some((c) => surfaces().some((s) => s.id === c.id)) ? 0.03 : 0); } }
+      else if (key === 'a') { e.preventDefault(); choose(shown().map((s) => s.id)); }
       else if (key === 'g') { e.preventDefault(); group(true); }
       return;
     }
     if (key === 'b') return setBlack(!black);
+    if (key === 'f') return zoomTo();
+    if (key === '0') { view = WHOLE; return; }
+    if (key === '+' || key === '-') return zoomBy(key === '+' ? 1.5 : 1 / 1.5, hover ?? undefined);
+    if (key === 'p' && mode === 'show') return program.toggle();
     if (key === 'escape') {
       closePopup();
       return setTool('select');
     }
     if (key === 'enter' && draft.length) return closeDraft();
     const erase = key === 'delete' || key === 'backspace';
+    if (erase && draft.length) return shorten();
     if (erase && tool === 'field') {
       if (corner === null || store.map.field.length <= 3) return;
       store.map.field.splice(corner, 1);
@@ -1173,7 +1532,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     const k = (e.shiftKey ? 10 : 1) / VIRTUAL_HEIGHT;
     const nudge = (p: Vec2): Vec2 => ({ x: p.x + (step[0] * k) / aspect, y: p.y + step[1] * k });
     if (corner !== null) s.points = s.points.map((p, i) => (corner === i ? nudge(p) : p));
-    else chosen().forEach((o) => { o.points = o.points.map(nudge); });
+    else chosen().forEach((o) => { Object.assign(o, movePoints(o, nudge)); });
     changed();
   });
 
@@ -1195,7 +1554,9 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     file.value = '';
     if (!chosen) return;
     try {
-      store.add(parseMap(JSON.parse(await chosen.text())));
+      const raw: unknown = JSON.parse(await chosen.text());
+      store.add(parseMap(raw));
+      importMedia(raw);
       switched();
     } catch (error) {
       say(error instanceof SyntaxError ? 'Die Datei lässt sich nicht lesen.' : (error as Error).message);
@@ -1230,6 +1591,11 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   addEventListener('message', (e: MessageEvent<ToEditor>) => {
     if (!sameOrigin(e.origin)) return;
     if (e.data?.type === 'scanned' && e.source === output && scanning) return addSurface('quad', e.data.points);
+    if (e.data?.type === 'need' && e.source === output) {
+      const found = media.get(e.data.id);
+      if (found) tell({ type: 'media', file: found });
+      return;
+    }
     if (e.data?.type === 'choose' && e.source === output && mode === 'game') return chooseGame(e.data.game);
     if (e.data?.type !== 'hello') return;
     // Nach dem Neuladen dieser Seite meldet sich das offene Beamerfenster von selbst wieder.
@@ -1250,7 +1616,7 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   // ---------- Bildschleife ----------
   function layout(): void {
     const w = Math.max(100, main.clientWidth - 32);
-    const h = Math.max(100, main.clientHeight - tip.offsetHeight - 40);
+    const h = Math.max(100, main.clientHeight - under.offsetHeight - (program.element.offsetHeight ? program.element.offsetHeight + 10 : 0) - 40);
     const width = Math.round(Math.min(w, h * aspect));
     const height = Math.round(width / aspect);
     if (stage.clientWidth !== width || stage.clientHeight !== height) {
@@ -1287,9 +1653,43 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
   function drawOverlay(): void {
     const ratio = Math.min(devicePixelRatio, 2);
     ctx.clearRect(0, 0, overlay.width, overlay.height);
+    ctx.save();
+    ctx.translate(-view.x * overlay.width * view.k, -view.y * overlay.height * view.k);
+    drawScene(ratio, { width: overlay.width * view.k, height: overlay.height * view.k });
+    ctx.restore();
+    if (view.k > 1) drawMap(ratio);
+  }
+
+  /** Kleine Übersicht unten links: wo im Bild der vergrößerte Ausschnitt liegt. */
+  function drawMap(ratio: number): void {
+    const w = 120 * ratio;
+    const h = w / aspect;
+    const [x, y] = [10 * ratio, overlay.height - h - 10 * ratio];
+    ctx.fillStyle = 'rgba(16,19,26,.85)';
+    ctx.fillRect(x, y, w, h);
+    ctx.lineWidth = ratio;
+    ctx.strokeStyle = 'rgba(255,255,255,.45)';
+    ctx.strokeRect(x, y, w, h);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    for (const s of shown()) {
+      ctx.beginPath();
+      for (const p of shapeOf(s, aspect)?.outline ?? []) ctx.lineTo(x + (p.x * h) / VIRTUAL_HEIGHT, y + (p.y * h) / VIRTUAL_HEIGHT);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#22e0ff';
+    ctx.lineWidth = 2 * ratio;
+    ctx.strokeRect(x + view.x * w, y + view.y * h, w / view.k, h / view.k);
+  }
+
+  function drawScene(ratio: number, size: { width: number; height: number }): void {
     if (mode === 'game') {
       ctx.save();
-      const k = overlay.height / VIRTUAL_HEIGHT;
+      const k = size.height / VIRTUAL_HEIGHT;
       ctx.scale(k, k);
       const now = currentLevel();
       drawLevel(ctx, now, figure, clock(), true);
@@ -1309,44 +1709,64 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
       }
       ctx.restore();
     }
+    if (align) return drawMarks(ctx, marks()!, ratio, size);
+    // Beim Abspielen soll die Vorschau aussehen wie die Wand.
+    if (play && play.paused === null) return;
     const some = new Set(chosen());
-    shown().forEach((s) => { if (s.id !== selected) drawGuide(ctx, s, { active: false, with: some.has(s), corner: null, ratio }); });
+    shown().forEach((s) => { if (s.id !== selected) drawGuide(ctx, s, { active: false, with: some.has(s), corner: null, ratio, size }); });
     const s = active();
-    if (s && tool !== 'field') drawGuide(ctx, s, { active: true, corner, ratio });
-    if (tool === 'field') drawField(ratio);
+    if (s && tool !== 'field') drawGuide(ctx, s, { active: true, corner, ratio, size, bends: tool === 'select', fine: view.k >= 3 });
+    if (tool === 'field') drawField(ratio, size);
     if (mode === 'game' && tool === 'select') {
       ctx.save();
-      ctx.scale(overlay.height / VIRTUAL_HEIGHT, overlay.height / VIRTUAL_HEIGHT);
+      ctx.scale(size.height / VIRTUAL_HEIGHT, size.height / VIRTUAL_HEIGHT);
       drawPanelFrames(ctx, store.map.panels, VIRTUAL_HEIGHT * aspect, VIRTUAL_HEIGHT, panelId, gameId === 'tanks' || gameId === 'wave' || gameId === 'bash');
       ctx.restore();
     }
-    const straight = tool === 'line' || tool === 'step';
-    const line = drag?.kind === 'draw' ? (straight ? [drag.start, drag.end] : rectangle(drag.start, drag.end)) : draft.length && hover ? [...draft, hover] : draft;
-    if (!line.length) return;
     ctx.strokeStyle = '#22e0ff';
-    ctx.lineWidth = 2 * ratio;
-    ctx.beginPath();
-    if (drag?.kind === 'draw' && tool === 'ellipse') {
-      const [a, , c] = line;
-      ctx.ellipse(((a.x + c.x) / 2) * overlay.width, ((a.y + c.y) / 2) * overlay.height, ((c.x - a.x) / 2) * overlay.width, ((c.y - a.y) / 2) * overlay.height, 0, 0, Math.PI * 2);
-    } else {
-      line.forEach((p) => ctx.lineTo(p.x * overlay.width, p.y * overlay.height));
-      if (drag) ctx.closePath();
-    }
-    ctx.stroke();
     ctx.fillStyle = '#22e0ff';
-    draft.forEach((p) => {
+    ctx.lineWidth = 2 * ratio;
+    if (snapped) {
       ctx.beginPath();
-      ctx.arc(p.x * overlay.width, p.y * overlay.height, 5 * ratio, 0, Math.PI * 2);
+      ctx.arc(snapped.x * size.width, snapped.y * size.height, 11 * ratio, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffd23c';
+      ctx.stroke();
+      ctx.strokeStyle = '#22e0ff';
+    }
+    const trace = (rings: Vec2[][], closed: boolean, unit: Vec2): void => {
+      ctx.beginPath();
+      for (const ring of rings) {
+        ring.forEach((p, i) => (i ? ctx.lineTo(p.x * unit.x, p.y * unit.y) : ctx.moveTo(p.x * unit.x, p.y * unit.y)));
+        if (closed) ctx.closePath();
+      }
+      ctx.stroke();
+    };
+    const whole = { x: size.width, y: size.height };
+    if (drag?.kind === 'draw') {
+      const shape = tool === 'line' || tool === 'step' ? null : shapeOf(sketch(drag.start, drag.end), aspect);
+      if (shape) trace([shape.outline, ...shape.holes], true, { x: size.height / VIRTUAL_HEIGHT, y: size.height / VIRTUAL_HEIGHT });
+      else trace([[drag.start, drag.end]], false, whole);
+    }
+    if (!draft.length) return;
+    trace([hover && tool === 'polygon' ? [...draft, hover] : draft], false, whole);
+    // Beim Malen zählt nur der Anfang, dort schließt sich die Fläche.
+    (tool === 'paint' ? draft.slice(0, 1) : draft).forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p.x * size.width, p.y * size.height, (tool === 'paint' ? 7 : 5) * ratio, 0, Math.PI * 2);
       ctx.fill();
     });
   }
+  /** Fläche, die gerade aufgezogen wird. */
+  const sketch = (a: Vec2, b: Vec2): Surface => ({
+    ...createSurface(tool === 'ellipse' || tool === 'shape' ? tool : 'quad', rectangle(a, b), []), ...lookFor('grid'), role: 'deco', id: 'draft', seed: 0,
+    ...(tool === 'shape' ? { form: formId } : {}),
+  });
 
-  function drawField(ratio: number): void {
+  function drawField(ratio: number, size: { width: number; height: number }): void {
     const { field } = store.map;
-    const at = (p: Vec2): [number, number] => [p.x * overlay.width, p.y * overlay.height];
+    const at = (p: Vec2): [number, number] => [p.x * size.width, p.y * size.height];
     ctx.beginPath();
-    ctx.rect(0, 0, overlay.width, overlay.height);
+    ctx.rect(0, 0, size.width, size.height);
     field.forEach((p, i) => (i ? ctx.lineTo(...at(p)) : ctx.moveTo(...at(p))));
     ctx.closePath();
     ctx.fillStyle = 'rgba(0,0,0,.6)';
@@ -1377,21 +1797,23 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     if (!output || output.closed) return;
     // Beim Zeichnen einer neuen Fläche sieht man den Entwurf schon auf der Wand.
     const drawing: Surface[] =
-      drag?.kind === 'draw' && (tool === 'quad' || tool === 'ellipse')
-        ? [{ ...createSurface(tool, rectangle(drag.start, drag.end), []), ...lookFor('grid'), role: 'deco', id: 'draft', seed: 0 }]
+      drag?.kind === 'draw' && (tool === 'quad' || tool === 'ellipse' || tool === 'shape')
+        ? [sketch(drag.start, drag.end)]
         : drag?.kind === 'draw'
           ? [{ ...createSurface('line', [drag.start, drag.end], []), ...lookFor('grid'), role: 'deco', id: 'draft', seed: 0 }]
         : draft.length >= 2 && hover
-          ? [{ ...createSurface('polygon', [...draft, hover], []), ...lookFor('grid'), role: 'deco', id: 'draft', seed: 0 }]
+          ? [{ ...createSurface('polygon', tool === 'paint' ? painted(draft) : [...draft, hover], []), ...lookFor('grid'), role: 'deco', id: 'draft', seed: 0 }]
           : [];
     const frame: Frame = {
       map: { ...store.map, surfaces: [...surfaces(), ...drawing] },
       black,
-      guide: !scanning && showGuide && selected && !black && (mode === 'show' || drag) ? { surface: selected, corner } : null,
-      pointer: showGuide && (mode === 'show' || drag) ? hover : null,
+      guide: !scanning && !play && showGuide && selected && !black && (mode === 'show' || drag) ? { surface: selected, corner, fine: view.k > 1 } : null,
+      pointer: showGuide && !play && !align && (mode === 'show' || drag || view.k > 1) ? hover : null,
       game: mode === 'game' ? { id: gameId, size: figure } : null,
       panels: mode === 'game' && panelId ? { active: panelId } : null,
       scan: scanning,
+      play,
+      marks: marks(),
     };
     const text = JSON.stringify(frame);
     // Einmal je Sekunde auch ohne Änderung, falls das Fenster neu geladen wurde.
@@ -1408,28 +1830,47 @@ const beside = at.x + 32 + popup.offsetWidth < innerWidth ? at.x + 32 : at.x - 3
     if (status.textContent !== text) status.textContent = text;
     status.classList.toggle('live', open);
     const label = output && !output.closed ? 'Beamer zeigen' : 'Beamer starten';
-    if (beamer.textContent !== label) beamer.textContent = label;
+    if (beamerLabel.textContent !== label) beamerLabel.textContent = label;
   }
 
-  let frames = 0;
   let drawn = 0;
   let touched = 0;
   for (const type of ['pointerdown', 'pointermove', 'wheel']) addEventListener(type, () => { touched = performance.now(); }, { passive: true });
+  const halo = aura.getContext('2d')!;
+  let shone = 0;
+  /** Das Bild der Show strahlt über den Rand der Bühne. Winzig gerechnet, nur achtmal je Sekunde und nie im Spiel. */
+  function shine(now: number): void {
+    if (now - shone < 120) return;
+    shone = now;
+    halo.globalAlpha = 0.3;
+    halo.filter = 'none';
+    halo.fillStyle = '#000';
+    halo.fillRect(0, 0, 48, 27);
+    halo.filter = 'blur(3px) brightness(5) saturate(1.4)';
+    halo.drawImage(canvas, 8, 4.5, 32, 18);
+  }
   function loop(now: number): void {
     requestAnimationFrame(loop);
     // Beide Fenster teilen sich Prozessor und Grafik. Solange hier niemand etwas tut, gehört die Leistung dem Spiel an der Wand.
     if (mode === 'game' && !scanning && output && !output.closed && now - touched > 1000 && now - drawn < 95) return;
     drawn = now;
     layout();
-    renderer.draw(black ? [] : mode === 'game' ? surfaces().filter(glows).map((s) => ({ ...s, intensity: s.intensity * 0.4 })) : surfaces().filter(glows), aspect, clock());
+    const beat = hear();
+    play = program.tick(beat);
+    const lit = black ? [] : surfaces().filter(glows);
+    renderer.view = view;
+    const zoomed = `${Math.round(view.k * 100)} %`;
+    if (zoomText.textContent !== zoomed) zoomText.textContent = zoomed;
+    if (play && store.map.program && !black) renderer.show(picture(lit, store.map.program, play, wall()), aspect, clock(), sound);
+    else renderer.draw(mode === 'game' ? dim(lit, 0.4) : lit, aspect, clock(), sound);
     drawOverlay();
     sendFrame(now);
-    if (mode === 'show' && frames++ % 4 === 0) drawThumb();
+    if (mode === 'show') { looks.tick(sound); shine(now); }
     else if (mode === 'game' && (!output || output.closed)) { game = null; refreshGame(); }
     showStatus(now);
   }
 
   setMode('show');
   requestAnimationFrame(loop);
-  setTimeout(() => renderer.warmUp(), 500);
+  refreshSound();
 }

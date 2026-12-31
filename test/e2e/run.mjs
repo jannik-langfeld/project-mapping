@@ -1,6 +1,7 @@
 /** `npm run e2e` spielt alles durch, `npm run e2e -- controller` nur einen Ablauf. Vorher `npm run build`. */
 import assert from 'node:assert/strict';
-import { LANDSCAPE, PORTRAIT, room, servers, SHOTS, until } from './setup.mjs';
+import { readFile } from 'node:fs/promises';
+import { LANDSCAPE, PORTRAIT, room, servers, SHOTS, stage, surface, until } from './setup.mjs';
 import { measure } from './tempo.mjs';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.02, `${a} statt ${b}`);
@@ -522,6 +523,8 @@ const scenarios = {
         ctx.fillRect(-300, -300, 1600, 1200);
         ctx.globalCompositeOperation = 'source-over';
       };
+      // Ohne Teilen-Menü landet der gesicherte Scan als Download.
+      Object.defineProperty(navigator, 'canShare', { value: undefined });
       navigator.mediaDevices.getUserMedia = async () => camera.captureStream(30);
     }, PICTURE);
     await phone.goto(`${env.url}#scan=${code}`);
@@ -563,6 +566,16 @@ const scenarios = {
       const p = added.points[i];
       assert.ok(Math.abs(p.x - px) < 0.008 && Math.abs(p.y - py) < 0.008, `Ecke ${i}: ${JSON.stringify(p)} statt ${px}/${py}`);
     });
+    // Statt zu tippen ein Viereck grob über das Bild ziehen.
+    await phone.mouse.move(at[0] - 34, at[1] - 28);
+    await phone.mouse.down();
+    await phone.mouse.move(at[0] + 32, at[1] + 27, { steps: 4 });
+    await phone.mouse.up();
+    await until(async () => (await words()).includes('Passt der Umriss'), 'aufgezogenes Viereck');
+    await phone.screenshot({ path: `${SHOTS}/scan-gezogen.png` });
+    await phone.click('button:has-text("Verwerfen")');
+    const [saved] = await Promise.all([phone.waitForEvent('download'), phone.click('button:has-text("Scan sichern")')]);
+    assert.match(saved.suggestedFilename(), /^handy-scan-1\.7778\.png$/);
     await r.editor.screenshot({ path: `${SHOTS}/scan-editor.png` });
     await r.editor.click('.scan-box button:has-text("Fertig")');
     await until(async () => (await r.players()).length === 0 && r.editor.locator('.scan-box').isHidden(), 'Scan zu');
@@ -617,6 +630,323 @@ const scenarios = {
     await r.close();
   },
 };
+
+const shows = {
+  /** Bilder vom Bedienfenster: leer, Show und Spiel. Im Spiel darf sich dort nichts dauerhaft bewegen, das kostet Bilder an der Wand. */
+  async bedienung(env) {
+    const pic = (page, name) => page.screenshot({ path: `${SHOTS}/bedienung-${name}.png` });
+    const moving = (page) => page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity && a.effect.target.checkVisibility()).length);
+    const fits = (page) => page.evaluate(() => ['header', '.left', '.right'].every((q) => { const e = document.querySelector(q); return e.scrollWidth <= e.clientWidth; }));
+    const empty = await stage(env, { version: 1, name: 'Neu', surfaces: [] });
+    await empty.editor.waitForTimeout(400);
+    await pic(empty.editor, 'leer');
+    await empty.close();
+    const show = await stage(env, {
+      version: 1, name: 'Wohnzimmer',
+      surfaces: [surface('neon', 0.06, 0.12, 0.25, 0.7), surface('aquarium', 0.38, 0.3, 0.24, 0.25), surface('kaleido', 0.7, 0.2, 0.2, 0.36, 'ellipse')],
+    });
+    await show.editor.click('.plus');
+    await show.editor.waitForTimeout(2500);
+    assert.ok(await fits(show.editor), 'Show passt in die Breite');
+    await pic(show.editor, 'show');
+    await show.close();
+    const r = await room(env, 'Möbelkrieg');
+    await r.editor.click('button.make');
+    await r.editor.mouse.move(600, 60);
+    await until(async () => (await moving(r.editor)) === 0, 'keine Daueranimation im Spiel');
+    await r.editor.waitForTimeout(400);
+    assert.ok(await fits(r.editor), 'Spiel passt in die Breite');
+    await pic(r.editor, 'spiel');
+    await r.editor.locator('.items button').first().scrollIntoViewIfNeeded();
+    await r.editor.locator('aside.right').evaluate((a) => a.scrollBy(0, 300));
+    const box = await r.editor.locator('.overlay').boundingBox();
+    await r.editor.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.8, { button: 'right' });
+    await r.editor.waitForTimeout(400);
+    await pic(r.editor, 'elemente');
+    await r.close();
+  },
+
+  /** Jede Animation auf einem Bild, je zwölf zusammen; ein kaputter Shader meldet sich als Fehler. */
+  async animationen(env) {
+    const r = await stage(env, { version: 1, name: 'Alle', surfaces: [surface('neon', 0, 0, 0.1, 0.1)] });
+    const all = await r.editor.evaluate(() => [...document.querySelectorAll('.effects [data-effect]')].map((b) => b.dataset.effect));
+    assert.ok(all.length >= 40, `${all.length} Animationen`);
+    await r.close();
+    for (let page = 0; page * 12 < all.length; page++) {
+      const surfaces = all.slice(page * 12, page * 12 + 12).map((effect, i) => {
+        const { color1, color2, ...rest } = surface(effect, (i % 4) * 0.25 + 0.005, Math.floor(i / 4) / 3 + 0.005, 0.24, 0.32);
+        return rest;
+      });
+      const one = await stage(env, { version: 1, name: 'Seite', surfaces });
+      await one.editor.uncheck('label:has-text("Griffe") input');
+      await one.beamer.waitForTimeout(2500);
+      await one.shot(`animationen-${page + 1}`);
+      await one.close();
+    }
+  },
+
+  /** Ebenen, Bild, Musik, Programm mit Übergang und Neuanpassen, alles über die Oberfläche. */
+  async show(env) {
+    const r = await stage(env, {
+      version: 1, name: 'Wohnzimmer',
+      surfaces: [surface('vines', 0.06, 0.12, 0.25, 0.7), surface('hex', 0.38, 0.3, 0.24, 0.25), surface('kaleido', 0.7, 0.2, 0.2, 0.36, 'ellipse')],
+    });
+    const { editor, beamer } = r;
+    const box = await editor.locator('.overlay').boundingBox();
+    const at = (x, y) => [box.x + x * box.width, box.y + y * box.height];
+    const shot = (name) => editor.screenshot({ path: `${SHOTS}/show-${name}.png` });
+    const light = () => beamer.evaluate(() => new Promise((done) => requestAnimationFrame(() => {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 36;
+      const g = c.getContext('2d');
+      g.drawImage(document.querySelector('canvas'), 0, 0, 64, 36);
+      done([...g.getImageData(0, 0, 64, 36).data].reduce((a, b) => a + b, 0));
+    })));
+
+    // Schrift als Schablone über den Waben, dann ein eigenes Bild auf die Ranken.
+    await editor.mouse.click(...at(0.5, 0.42));
+    await editor.click('button:has-text("+ Ebene")');
+    await editor.click('.chips [data-group="own"]');
+    await editor.click('.effects [data-effect="text"]');
+    await editor.fill('.controls textarea', 'PARTY {neujahr}');
+    await editor.selectOption('label:has-text("Wie die Ebene wirkt") select', 'mask');
+    const hex = (await r.map()).surfaces[1];
+    assert.deepEqual([hex.effect, hex.layers[0].effect, hex.layers[0].blend, hex.layers[0].text], ['hex', 'text', 'mask', 'PARTY {neujahr}']);
+    await editor.mouse.click(...at(0.15, 0.5));
+    const png = await editor.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 400; c.height = 300;
+      const g = c.getContext('2d');
+      g.fillStyle = '#e33'; g.fillRect(0, 0, 400, 300);
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(200, 150, 90, 0, 7); g.fill();
+      return c.toDataURL().split(',')[1];
+    });
+    await editor.setInputFiles('.shelf input[type=file]', { name: 'Foto.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await until(async () => (await r.map()).surfaces[0].effect === 'media', 'Bild liegt auf der Fläche');
+    // Ein kurzes Video entsteht im Browser selbst.
+    await editor.mouse.click(...at(0.8, 0.38));
+    const film = await editor.evaluate(async () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 160;
+      const g = c.getContext('2d');
+      const rec = new MediaRecorder(c.captureStream(20), { mimeType: 'video/webm' });
+      const parts = [];
+      rec.ondataavailable = (e) => parts.push(e.data);
+      rec.start();
+      for (let i = 0; i < 20; i++) { g.fillStyle = `hsl(${i * 18} 90% 55%)`; g.fillRect(0, 0, 160, 160); await new Promise((f) => setTimeout(f, 50)); }
+      await new Promise((f) => { rec.onstop = f; rec.stop(); });
+      return btoa(String.fromCharCode(...new Uint8Array(await new Blob(parts).arrayBuffer())));
+    });
+    await editor.setInputFiles('.shelf input[type=file]', { name: 'Film.webm', mimeType: 'video/webm', buffer: Buffer.from(film, 'base64') });
+    await until(async () => (await r.map()).surfaces[2].effect === 'media', 'Video liegt auf der Fläche');
+    const hues = new Set();
+    await until(async () => { hues.add(await light()); return hues.size > 3; }, 'Video läuft auf dem Beamer');
+    await r.shot('show-ebenen');
+    await editor.click('.chips [data-group="all"]');
+    await editor.click('.effects [data-effect="kaleido"]');
+
+    // Zwei Szenen, dann abspielen.
+    await editor.click('.plus');
+    await editor.click('.plus');
+    await editor.click('.moods button:has-text("Winternacht")');
+    await editor.locator('.scene-detail label:has-text("Dauer") input').fill('6');
+    await editor.locator('.scene-detail label:has-text("Dauer") input').blur();
+    await editor.selectOption('.scene-detail label:has-text("Flächen wechseln") select', 'right');
+    await editor.selectOption('.scene-detail label:has-text("Übergang") select', 'circle');
+    await editor.locator('.scene-detail label:has-text("Übergang (s)") input').fill('4');
+    await editor.locator('.scene-detail label:has-text("Übergang (s)") input').blur();
+    let { program, surfaces } = await r.map();
+    assert.equal(program.scenes.length, 2);
+    assert.equal(program.scenes[0].parts[surfaces[1].id].effect, 'hex', 'erste Szene unverändert');
+    assert.equal(program.scenes[1].parts[surfaces[1].id].effect, surfaces[1].effect, 'offene Szene folgt den Flächen');
+    assert.deepEqual([program.scenes[1].seconds, program.scenes[1].fade, program.scenes[1].transition], [6, 4, 'circle']);
+    // Balken kürzen: Die dritte Fläche kommt erst später dazu.
+    const grip = await editor.locator('.track').nth(2).locator('.grip').first().boundingBox();
+    await editor.mouse.move(grip.x + 3, grip.y + 8);
+    await editor.mouse.down();
+    await editor.mouse.move(grip.x + 200, grip.y + 8, { steps: 4 });
+    await editor.mouse.up();
+    ({ program, surfaces } = await r.map());
+    assert.ok(program.scenes[1].parts[surfaces[2].id].from > 0.2, 'Einsatz verschoben');
+    await shot('programm');
+    await editor.click('.scene >> nth=0');
+    assert.equal((await r.map()).surfaces[1].effect, 'hex', 'Szene 1 wieder offen');
+    await editor.click('button:has-text("Abspielen")');
+    await beamer.waitForTimeout(700);
+    await editor.click('.scene >> nth=1');
+    await beamer.waitForTimeout(1900);
+    await r.shot('show-uebergang');
+    await until(() => editor.locator('.scene.live >> nth=0').textContent().then((t) => t.includes('Szene 1')), 'von selbst zurück zu Szene 1', 15000);
+    await editor.click('button[title="Programm beenden"]');
+
+    await editor.click('.sound button:has-text("Mikrofon")');
+    await editor.waitForSelector('.meter:not([hidden])');
+    await until(() => editor.evaluate(() => [...document.querySelectorAll('.meter i')].some((i) => parseFloat(i.style.height) > 40)), 'hört das Testsignal');
+    await editor.click('.sound button:has-text("Mikrofon")');
+
+    // Beamer verrückt: zwei Marken ziehen, alles wandert mit.
+    const before = (await r.map()).surfaces;
+    await editor.click('button:has-text("Raum neu anpassen")');
+    const now = await editor.locator('.overlay').boundingBox();
+    const spot = (p) => [now.x + p.x * now.width, now.y + p.y * now.height];
+    const drag = async (p, dx, dy) => {
+      const [x, y] = spot(p);
+      await editor.mouse.move(x, y);
+      await editor.mouse.down();
+      await editor.mouse.move(x + dx * now.width, y + dy * now.height, { steps: 5 });
+      await editor.mouse.up();
+    };
+    await drag(before[0].points[0], 0.04, 0.03);
+    await beamer.waitForTimeout(400);
+    await shot('anpassen');
+    await r.shot('show-anpassen');
+    await editor.click('button:has-text("Passt")');
+    const after = (await r.map()).surfaces;
+    after.forEach((s, i) => s.points.forEach((p, n) => {
+      assert.ok(Math.abs(p.x - before[i].points[n].x - 0.04) < 0.01 && Math.abs(p.y - before[i].points[n].y - 0.03) < 0.01, 'alles ist mitgewandert');
+    }));
+    await editor.keyboard.press('Control+z');
+    assert.deepEqual((await r.map()).surfaces[0].points, before[0].points, 'Rückgängig');
+
+    // Nach dem Neuladen ist auch das Bild wieder da, in beiden Fenstern.
+    await editor.reload();
+    await beamer.reload();
+    await until(async () => (await light()) > 64 * 36 * 255, 'Beamer zeigt nach dem Neuladen wieder etwas');
+    await editor.waitForSelector('.shelf .item >> nth=1');
+    assert.equal(await editor.locator('.shelf .item').count(), 2, 'Bild und Video in der Sammlung');
+    const [load] = await Promise.all([editor.waitForEvent('download'), editor.click('button:has-text("Sichern")')]);
+    const file = JSON.parse(await readFile(await load.path(), 'utf8'));
+    assert.ok(file.media[0].data.startsWith('data:image/webp'), 'Bild steckt in der Raumdatei');
+    await r.close();
+  },
+};
+Object.assign(scenarios, shows);
+
+/** Zeichnen und Bearbeiten: Malen, Zoom, Formen, Rechtsklick, Löcher, Fächer. */
+const mapping = {
+  async mapping(env) {
+    const r = await stage(env, { version: 1, name: 'Wand', surfaces: [surface('hex', 0.55, 0.1, 0.35, 0.5)] });
+    const { editor, beamer } = r;
+    const box = await editor.locator('.overlay').boundingBox();
+    const at = (x, y) => [box.x + x * box.width, box.y + y * box.height];
+    const shot = (name) => editor.screenshot({ path: `${SHOTS}/mapping-${name}.png` });
+    const list = async () => (await r.map()).surfaces;
+    const last = async () => (await list()).at(-1);
+    const drag = async (from, to) => {
+      await editor.mouse.move(...at(...from));
+      await editor.mouse.down();
+      await editor.mouse.move(...at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2), { steps: 3 });
+      await editor.mouse.move(...at(...to), { steps: 3 });
+      await editor.mouse.up();
+    };
+    const menu = async (x, y) => { await editor.mouse.click(...at(x, y), { button: 'right' }); await editor.waitForSelector('.popup:not([hidden])'); };
+    const close = async (a, b, what) => assert.ok(Math.abs(a - b) < 0.004, `${what}: ${a} statt ${b}`);
+
+    // Malen in zwei Zügen. Ist der Umriss zu, entsteht die Fläche, noch bevor die Taste losgelassen wird.
+    await editor.click('.tools button:has-text("Malen")');
+    const curve = (i) => at(0.25 + Math.cos(i / 8) * 0.13, 0.3 + Math.sin(i / 8) * (0.2 + 0.03 * Math.sin(i / 2)));
+    await editor.mouse.move(...curve(0));
+    await editor.mouse.down();
+    for (let i = 1; i <= 25; i++) await editor.mouse.move(...curve(i), { steps: 2 });
+    await editor.mouse.up();
+    assert.equal((await list()).length, 1, 'offener Strich ist noch keine Fläche');
+    await editor.mouse.move(...curve(26));
+    await editor.mouse.down();
+    for (let i = 27; i <= 49; i++) await editor.mouse.move(...curve(i), { steps: 2 });
+    await shot('malen');
+    await editor.mouse.move(...curve(51), { steps: 3 });
+    await until(async () => (await list()).length === 2, 'Umriss schließt sich');
+    await editor.mouse.up();
+    const blob = await last();
+    assert.equal(blob.kind, 'polygon');
+    assert.ok(blob.points.length > 7 && blob.points.length <= 64, `${blob.points.length} Punkte`);
+
+    // Zoom an die Mausposition: Der Punkt unter dem Zeiger bleibt stehen, die Wand ändert sich nicht.
+    const corner = (await list())[0].points[0];
+    const wall = () => beamer.evaluate(() => { const c = document.querySelector('canvas'); return [c.width, c.height].join(); });
+    const before = await wall();
+    await editor.mouse.click(...at(0.7, 0.35));
+    await editor.mouse.move(...at(corner.x, corner.y));
+    for (let i = 0; i < 8; i++) await editor.mouse.wheel(0, -120);
+    await until(async () => parseInt(await editor.textContent('.zoom button:nth-child(2)')) > 500, 'vergrößert');
+    await editor.waitForTimeout(100);
+    await shot('zoom');
+    await beamer.screenshot({ path: `${SHOTS}/mapping-wand.png` });
+    const k = parseInt(await editor.textContent('.zoom button:nth-child(2)')) / 100;
+    await drag([corner.x, corner.y], [corner.x + 0.1, corner.y + 0.1]);
+    const now = (await list())[0].points[0];
+    await close(now.x - corner.x, 0.1 / k, 'feiner Weg waagerecht');
+    await close(now.y - corner.y, 0.1 / k, 'feiner Weg senkrecht');
+    assert.equal(await wall(), before, 'Wand bleibt gleich');
+    await editor.keyboard.press('Control+z');
+    await editor.keyboard.press('0');
+    await until(async () => (await editor.textContent('.zoom button:nth-child(2)')) === '100 %', 'ganzes Bild');
+
+    // Fertige Form über das Werkzeug, Rechtsklick in der Liste, Regler für Zacken.
+    await editor.click('.shapes button[title="Stern"]');
+    await drag([0.62, 0.18], [0.76, 0.42]);
+    assert.deepEqual([(await last()).kind, (await last()).form], ['shape', 'star']);
+    await editor.click('.surfaces li:has-text("Stern")', { button: 'right' });
+    await editor.locator('.popup label:has-text("Zacken") input').fill('0.7');
+    assert.equal((await last()).amount, 0.7);
+    await shot('menue');
+    await editor.fill('.popup .rename', 'Bild');
+    await editor.click('.popup button:has-text("Als Loch in")');
+    await until(async () => (await list()).length === 2, 'ausgestanzt');
+    assert.equal((await list()).find((s) => s.name === 'hex').holes.length, 1);
+    await editor.keyboard.press('Escape');
+
+    // Runde Kante ziehen: Griff in der Mitte der Oberkante.
+    await drag([0.725, 0.1], [0.725, 0.04]);
+    const big = async () => (await list()).find((s) => s.name === 'hex');
+    assert.ok((await big()).bends[0] > 0.03, 'Kante ist rund');
+    await shot('loch');
+    await beamer.screenshot({ path: `${SHOTS}/mapping-loch.png` });
+
+    // Regal in Fächer teilen, dann alles auf einmal zurück.
+    await editor.click('.tools button:has-text("Viereck")');
+    await drag([0.08, 0.62], [0.4, 0.95]);
+    await menu(0.2, 0.8);
+    await editor.click('.popup button:has-text("In Fächer teilen")');
+    await editor.click('.popup button.primary');
+    assert.equal((await list()).length, 11, 'neun Fächer');
+    await shot('faecher');
+    await editor.keyboard.press('Control+z');
+    assert.equal((await list()).length, 3);
+
+    // Einrasten: Eine neue Fläche knapp neben der Ecke beginnt genau auf ihr.
+    await editor.click('.tools button:has-text("Viereck")');
+    await drag([0.403, 0.623], [0.5, 0.8]);
+    await close((await last()).points[0].x, 0.4, 'eingerastet');
+    assert.ok(Math.abs((await last()).points[0].x - 0.4) < 0.0005, 'genau auf der Ecke');
+
+    // Im Spiel vergrößert sich das Level mit, ein Klick trifft trotzdem die Fläche unter dem Zeiger.
+    await editor.click('.modes button:has-text("Spiel")');
+    await editor.waitForTimeout(250);
+    // Ohne die Zeitleiste der Show liegt die Bühne an einer anderen Stelle.
+    const play = await editor.locator('.overlay').boundingBox();
+    const spot = [play.x + 0.3 * play.width, play.y + 0.8 * play.height];
+    await editor.mouse.move(...spot);
+    await editor.mouse.wheel(0, -300);
+    await editor.waitForTimeout(250);
+    await editor.mouse.click(...spot);
+    await shot('spiel');
+    assert.match(await editor.textContent('.surfaces li.on'), /Viereck/);
+    await editor.click('.modes button:has-text("Show")');
+    await editor.click('.zoom button:nth-child(2)');
+    await editor.click('.surfaces li >> nth=0');
+
+    // Kopieren in einen anderen Raum.
+    await editor.keyboard.press('Control+c');
+    await editor.click('header button:has-text("Neu")');
+    await editor.keyboard.press('Control+v');
+    assert.equal((await list()).length, 1);
+    await menu(0.05, 0.05);
+    assert.ok(await editor.isVisible('.popup button:has-text("Einfügen")'), 'Menü auf leerer Stelle');
+    await r.close();
+  },
+};
+Object.assign(scenarios, mapping);
 
 const wanted = process.argv.slice(2);
 const names = wanted.length ? wanted : Object.keys(scenarios);

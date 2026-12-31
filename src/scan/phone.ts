@@ -2,9 +2,10 @@ import Peer, { type DataConnection } from 'peerjs';
 import { el } from '../dom';
 import { distance, type Vec2 } from '../geometry';
 import { brokerOptions, PEER_PREFIX, type FromPhone, type ToPhone } from '../net/protocol';
-import { Finder } from './outline';
+import { bestPhoto, Finder, type Photo } from './outline';
 import { Room } from './place';
-import { BLACK, coverage, Decoder, FIRST, shift, STEPS, WHITE } from './stripes';
+import { packScan } from './save';
+import { ALL_STEPS, BLACK, coverage, Decoder, FIRST, shift, STEPS, WHITE, type ScanMap } from './stripes';
 
 /** Längste Seite, mit der gerechnet wird. Mehr kostet nur Zeit, die feinsten Streifen sind auch so zu sehen. */
 const LONGEST = 1280;
@@ -19,7 +20,7 @@ export function startScanner(code: string): void {
 
   const title = el('strong');
   const info = el('span');
-  const progress = el('progress', { max: STEPS, value: 0, hidden: true });
+  const progress = el('progress', { max: ALL_STEPS, value: 0, hidden: true });
   const video = el('video', { muted: true, playsInline: true, autoplay: true, hidden: true });
   const photo = el('canvas', { hidden: true });
   const buttons = el('div', { className: 'row' });
@@ -99,7 +100,7 @@ export function startScanner(code: string): void {
   function aim(): void {
     stage = 'camera';
     progress.hidden = true;
-    say('Ist der weiße Rahmen ganz zu sehen?', 'Dann starte den Scan und fass das Handy rund 15 Sekunden nicht mehr an.', ['Scan starten', () => void run(), true]);
+    say('Ist der weiße Rahmen ganz zu sehen?', 'Dann starte den Scan und fass das Handy rund 20 Sekunden nicht mehr an. Quer gehalten wird es genauer.', ['Scan starten', () => void run(), true]);
   }
 
   function closeCamera(): void {
@@ -121,13 +122,48 @@ export function startScanner(code: string): void {
     else setTimeout(ready, 40);
   });
 
+  /** Unterschied zweier aufeinanderfolgender Bilder, wenn sich nichts ändert; jede Kamera rauscht anders. */
+  let calm = 2;
+  const change = (a: Uint8ClampedArray, b: Uint8ClampedArray): number => {
+    let sum = 0;
+    let n = 0;
+    for (let i = 1; i < a.length; i += 148) { sum += Math.abs(a[i] - b[i]); n++; }
+    return sum / n;
+  };
+  const look = async (): Promise<Uint8ClampedArray> => {
+    await nextFrame();
+    paper.drawImage(video, 0, 0, work.width, work.height);
+    return paper.getImageData(0, 0, work.width, work.height).data;
+  };
+  /** Wartet, bis das Bild ruht: Handys mischen beim Filmen alte Bilder unter und regeln Schärfe und Helligkeit nach. */
+  async function still(): Promise<void> {
+    let before = await look();
+    for (let k = 0; k < 8; k++) {
+      const now = await look();
+      if (change(before, now) < calm * 1.5 + 0.4) return;
+      before = now;
+    }
+  }
+
+  /** Verhindert, dass die Kamera zwischen den Streifen neu scharf stellt. Nicht jedes Handy lässt das zu. */
+  async function holdFocus(): Promise<void> {
+    const track = stream?.getVideoTracks()[0];
+    const now = track?.getSettings() as { focusDistance?: number } | undefined;
+    const can = track?.getCapabilities?.() as { focusMode?: string[] } | undefined;
+    if (!now?.focusDistance || !can?.focusMode?.includes('manual')) return;
+    await track!.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: now.focusDistance } as MediaTrackConstraintSet] }).catch(() => undefined);
+  }
+
+  async function snapshot(): Promise<Photo> {
+    const data = await look();
+    return { width: work.width, height: work.height, data };
+  }
+
   /** Mittelt mehrere Kamerabilder gegen das Rauschen. */
   async function grab(count: number): Promise<Float32Array> {
     const luma = new Float32Array(work.width * work.height);
     for (let k = 0; k < count; k++) {
-      await nextFrame();
-      paper.drawImage(video, 0, 0, work.width, work.height);
-      const { data } = paper.getImageData(0, 0, work.width, work.height);
+      const data = await look();
       for (let i = 0; i < luma.length; i++) luma[i] += (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) / count;
     }
     return luma;
@@ -160,6 +196,7 @@ export function startScanner(code: string): void {
     stage = 'measure';
     progress.hidden = false;
     progress.value = 0;
+    last = null;
     try {
       for (let s = 3; s > 0; s--) { say(`Los geht es in ${s}`, 'Handy jetzt loslassen.'); await pause(1000); }
       say('Scan läuft …', 'Nicht anfassen und nicht durchs Bild laufen.');
@@ -167,26 +204,41 @@ export function startScanner(code: string): void {
       work.width = Math.round(video.videoWidth * k);
       work.height = Math.round(video.videoHeight * k);
       const settle = Math.min(1100, (await delay()) + 120);
+      const [one, two, three] = [await look(), await look(), await look()];
+      calm = Math.max(change(one, two), change(two, three));
+      await holdFocus();
+      await still();
       const before = await grab(2);
       const decoder = new Decoder(work.width, work.height);
       for (let n = FIRST; n < STEPS; n++) {
         await show(n);
         // Beim ersten Muster muss sich erst noch die Belichtung der Kamera einpendeln.
         await pause(n === FIRST ? settle + 900 : settle);
-        decoder.add(n, await grab(2));
+        await still();
+        decoder.add(n, await grab(3));
         progress.value = n;
       }
       await show(WHITE);
       await pause(settle + 900);
       const after = await grab(2);
+      const photos = [await snapshot()];
+      for (let n = STEPS; n < ALL_STEPS; n++) {
+        await show(n);
+        await pause(settle + 500);
+        photos.push(await snapshot());
+        progress.value = n;
+      }
       post({ t: 'pattern', n: -1 });
-      if (shift(before, after, work.width) > 1.2) throw new Error('Das Handy hat sich bewegt. Lehne es fester an und fass es während des Scans nicht an.');
+      if (shift(before, after, work.width) > 3) throw new Error('Das Handy hat sich bewegt. Lehne es fester an und fass es während des Scans nicht an.');
       say('Wird berechnet …', 'Dauert nur einen Moment.');
       await pause(50);
       const map = decoder.finish();
+      const best = bestPhoto(photos, map);
+      last = { photo: best, map };
       if (coverage(map) < 0.04) throw new Error('Zu wenig vom Beamerbild erkannt. Mach es dunkler oder stell das Handy näher heran.');
       room = new Room(map, aspect);
-      finder = new Finder(paper.getImageData(0, 0, work.width, work.height), room);
+      finder = new Finder(best, room);
+      paper.putImageData(new ImageData(new Uint8ClampedArray(best.data), work.width, work.height), 0, 0);
       frame = room.frame();
       done = [];
       quad = null;
@@ -194,16 +246,19 @@ export function startScanner(code: string): void {
       progress.hidden = true;
       stage = 'photo';
       photo.hidden = false;
-      choose('Tippe auf ein Möbel oder Bild', 'Der Umriss erscheint dann auch auf der Wand.');
+      choose(PICK, room.advice() ?? 'Oder zieh mit dem Finger ein Viereck darüber. Der Umriss erscheint auch auf der Wand.');
     } catch (error) {
       post({ t: 'pattern', n: -1 });
       aim();
+      if (last) buttons.prepend(el('button', { textContent: 'Scan sichern', onclick: () => void keep() }));
       title.textContent = 'Das hat nicht geklappt';
       info.textContent = error instanceof Error ? error.message : String(error);
     }
   }
 
   // ---------- Foto ----------
+  const PICK = 'Tippe auf ein Möbel oder Bild';
+  let last: { photo: Photo; map: ScanMap } | null = null;
   let room: Room | null = null;
   let finder: Finder | null = null;
   let frame: Vec2[] | null = null;
@@ -211,11 +266,28 @@ export function startScanner(code: string): void {
   let done: Vec2[][] = [];
   let held: { corner: number; dx: number; dy: number } | null = null;
   let sent = 0;
+  /** Aufgezogenes Viereck, solange der Finger noch liegt. */
+  let pull: { from: Vec2; to: Vec2 } | null = null;
+
+  /** Gibt den Scan als Bild heraus, zum Beispiel um ihn zur Fehlersuche zu verschicken. */
+  async function keep(): Promise<void> {
+    if (!last) return;
+    const all = packScan(last.photo, last.map);
+    const sheet = el('canvas', { width: all.width, height: all.height });
+    sheet.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(all.data), all.width, all.height), 0, 0);
+    const blob = await new Promise<Blob | null>((r) => sheet.toBlob(r, 'image/png'));
+    if (!blob) return;
+    const file = new File([blob], `handy-scan-${aspect.toFixed(4)}.png`, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) return void navigator.share({ files: [file] }).catch(() => undefined);
+    const link = el('a', { href: URL.createObjectURL(blob), download: file.name });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
 
   function choose(head: string, text: string): void {
     const again: [string, () => void] = ['Neu scannen', () => { post({ t: 'outline', p: null }); void openCamera(); }];
-    if (quad) say(head, text, ['Verwerfen', () => { quad = null; preview(); choose('Tippe auf ein Möbel oder Bild', ''); }], ['Übernehmen', take, true]);
-    else say(head, text, again);
+    if (quad) say(head, text, ['Verwerfen', () => { quad = null; preview(); choose(PICK, 'Oder zieh mit dem Finger ein Viereck darüber.'); }], ['Übernehmen', take, true]);
+    else say(head, text, again, ['Scan sichern', () => void keep()]);
     paint();
   }
 
@@ -292,6 +364,11 @@ export function startScanner(code: string): void {
       ctx.fill();
       ctx.stroke();
     }
+    if (pull) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2 / f.k;
+      ctx.strokeRect(pull.from.x, pull.from.y, pull.to.x - pull.from.x, pull.to.y - pull.from.y);
+    }
     if (!held || !quad) return;
     // Lupe in der gegenüberliegenden Ecke, weil der Finger die Stelle verdeckt.
     const p = quad[held.corner];
@@ -315,7 +392,7 @@ export function startScanner(code: string): void {
   }
 
   photo.addEventListener('pointerdown', (e) => {
-    if (held || !e.isPrimary || !finder) return;
+    if (held || pull || !e.isPrimary || !finder) return;
     const p = spot(e);
     const near = (quad ?? []).map((c) => distance(c, p) * fit().k);
     const corner = near.indexOf(Math.min(...near));
@@ -325,15 +402,23 @@ export function startScanner(code: string): void {
       return paint();
     }
     if (p.x < 0 || p.y < 0 || p.x > work.width || p.y > work.height) return;
-    quad = finder.tap(p);
+    photo.setPointerCapture(e.pointerId);
+    pull = { from: p, to: p };
+  });
+  /** Kurzer Tipp sucht das Möbel, ein aufgezogenes Viereck rutscht an die nächsten Kanten. */
+  function pickAt(p: Vec2, to: Vec2): void {
+    if (!finder) return;
+    const drawn = Math.min(Math.abs(to.x - p.x), Math.abs(to.y - p.y)) * fit().k > 12;
+    quad = drawn ? finder.around(p, to) : finder.tap(p);
     const found = quad !== null;
     const s = work.width * 0.1;
     quad ??= [{ x: p.x - s, y: p.y - s }, { x: p.x + s, y: p.y - s }, { x: p.x + s, y: p.y + s }, { x: p.x - s, y: p.y + s }];
     preview();
     if (found) choose('Passt der Umriss auf der Wand?', 'Zieh die Ecken zurecht, falls nötig.');
-    else choose('Kein klarer Umriss', 'Zieh die vier Ecken auf die Ecken des Möbels.');
-  });
+    else choose('Kein klarer Umriss', 'Zieh die vier Ecken auf die Ecken des Möbels. Oder verwirf es und zieh ein Viereck über das Möbel.');
+  }
   photo.addEventListener('pointermove', (e) => {
+    if (pull && e.isPrimary) { pull.to = spot(e); return paint(); }
     if (!held || !quad || !e.isPrimary) return;
     const p = spot(e);
     const { corner, dx, dy } = held;
@@ -342,7 +427,14 @@ export function startScanner(code: string): void {
     paint();
   });
   const drop = (e: PointerEvent): void => {
-    if (!held || !e.isPrimary) return;
+    if (!e.isPrimary) return;
+    if (pull) {
+      const { from, to } = pull;
+      pull = null;
+      if (e.type === 'pointerup') pickAt(from, to);
+      return paint();
+    }
+    if (!held) return;
     held = null;
     preview();
     paint();

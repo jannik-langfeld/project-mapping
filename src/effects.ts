@@ -1,22 +1,41 @@
+import { MORE } from './show/animations';
+
+export type EffectGroup = 'light' | 'nature' | 'pattern' | 'life' | 'space' | 'music' | 'own' | 'tool';
+export const EFFECT_GROUPS: { id: EffectGroup; name: string }[] = [
+  { id: 'light', name: 'Licht' },
+  { id: 'nature', name: 'Natur' },
+  { id: 'pattern', name: 'Muster' },
+  { id: 'life', name: 'Wesen' },
+  { id: 'space', name: 'Räume' },
+  { id: 'music', name: 'Musik' },
+  { id: 'own', name: 'Eigenes' },
+  { id: 'tool', name: 'Einrichten' },
+];
+
 export interface Effect {
   id: string;
   name: string;
+  group: EffectGroup;
   colors: [string, string];
   /** Hilfsmittel zum Einrichten, keine Animation. */
   tool?: boolean;
+  /** Braucht ein Bild, ein Video oder einen Text; liegt als `uTex` bereit, `alpha` trägt die Deckkraft. */
+  source?: 'media' | 'text';
   /**
    * GLSL-Rumpf von `vec3 fx()`. Verfügbar sind:
    * uv (0..1, y nach unten), q (Pixel auf der Fläche, mit Größe skaliert), sz (Größe in q),
    * d (Abstand zum Rand in Pixeln), per/total (Position auf dem Rand und Umfang),
-   * t (Zeit mit Tempo), c1/c2 (Farben), S (Größe), seed.
+   * t (Zeit mit Tempo), c1/c2 (Farben), S (Größe), seed, dazu die Musik: band(0..1) von tief bis hoch,
+   * uBass, uBeat (klingt nach jedem Schlag ab) und uBeats (zählt Schläge).
    */
   glsl: string;
 }
 
-export const EFFECTS: Effect[] = [
+const FIRST: Effect[] = [
   {
     id: 'neon',
     name: 'Neonrahmen',
+    group: 'light',
     colors: ['#ff2bd6', '#22e0ff'],
     glsl: `
       float w = 7. * S;
@@ -29,6 +48,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'runner',
     name: 'Lauflicht',
+    group: 'light',
     colors: ['#ffd23c', '#ff4d00'],
     glsl: `
       float n = max(1., floor(total / (320. * S)));
@@ -40,6 +60,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'rain',
     name: 'Regen',
+    group: 'nature',
     colors: ['#7fc8ff', '#123a7a'],
     glsl: `
       vec3 col = c2 * .16 * (1. - uv.y);
@@ -61,6 +82,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'fire',
     name: 'Feuer',
+    group: 'nature',
     colors: ['#ffb300', '#e01800'],
     glsl: `
       float y = (sz.y - q.y) / min(sz.y, 420.);
@@ -74,6 +96,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'aquarium',
     name: 'Aquarium',
+    group: 'life',
     colors: ['#ff8a3c', '#0a6fb8'],
     glsl: `
       vec3 col = c2 * mix(.75, .22, uv.y);
@@ -113,6 +136,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'vines',
     name: 'Ranken',
+    group: 'nature',
     colors: ['#58e04a', '#ff5fa8'],
     glsl: `
       vec3 col = vec3(0.);
@@ -157,6 +181,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'kaleido',
     name: 'Kaleidoskop',
+    group: 'pattern',
     colors: ['#ff3d81', '#3df0ff'],
     glsl: `
       vec2 p = (q - sz * .5) / 190.;
@@ -177,6 +202,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'waves',
     name: 'Wellen',
+    group: 'pattern',
     colors: ['#00ffb3', '#5a2bff'],
     glsl: `
       vec3 col = vec3(0.);
@@ -192,6 +218,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'space',
     name: 'Fenster ins All',
+    group: 'space',
     colors: ['#b48cff', '#1b2a8f'],
     glsl: `
       vec2 p = (q - sz * .5) / 260.;
@@ -212,6 +239,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'bricks',
     name: 'Wand bröckelt',
+    group: 'space',
     colors: ['#b5532f', '#ffd66b'],
     glsl: `
       vec2 b = vec2(74., 34.);
@@ -233,6 +261,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'critters',
     name: 'Kleine Wesen',
+    group: 'life',
     colors: ['#ffcf4a', '#4affc3'],
     glsl: `
       vec3 col = vec3(0.);
@@ -270,6 +299,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'sparks',
     name: 'Funkenregen',
+    group: 'light',
     colors: ['#ffe9a0', '#ff7a1a'],
     glsl: `
       vec3 col = c2 * exp(-q.y / 5.) * (1. + .5 * noise(vec2(q.x / 20., t * 8.)));
@@ -289,9 +319,13 @@ export const EFFECTS: Effect[] = [
       }
       return col;`,
   },
+];
+
+const TOOLS: Effect[] = [
   {
     id: 'solid',
     name: 'Vollfarbe',
+    group: 'tool',
     colors: ['#ffffff', '#ffffff'],
     tool: true,
     glsl: `return c1;`,
@@ -299,6 +333,7 @@ export const EFFECTS: Effect[] = [
   {
     id: 'grid',
     name: 'Testraster',
+    group: 'tool',
     colors: ['#ffffff', '#00d0ff'],
     tool: true,
     glsl: `
@@ -308,6 +343,11 @@ export const EFFECTS: Effect[] = [
       return c1 * l * .8 + c2 * min(x, 1.) * .8 + c1 * smoothstep(7., 5., d);`,
   },
 ];
+
+export const EFFECTS: Effect[] = [...FIRST, ...MORE, ...TOOLS];
+/** Was sich zufällig verteilen lässt, also ohne eigene Inhalte und ohne Hilfsmittel. */
+export const ANIMATIONS = EFFECTS.filter((e) => !e.tool && !e.source);
+
 
 export const effectById = (id: string): Effect => EFFECTS.find((e) => e.id === id) ?? EFFECTS[0];
 
@@ -337,5 +377,35 @@ export const MOODS: Mood[] = [
     name: 'Vulkan',
     effects: ['fire', 'sparks', 'bricks', 'fire', 'runner'],
     palettes: [['#ffb300', '#e01800'], ['#ffe9a0', '#ff7a1a'], ['#8f3a22', '#ff9a2b'], ['#ffd23c', '#ff3000']],
+  },
+  {
+    name: 'Tiefsee',
+    effects: ['water', 'jelly', 'aquarium', 'water', 'eyes'],
+    palettes: [['#8ff4ff', '#0b5fa8'], ['#ff7ad9', '#4a6bff'], ['#ff8a3c', '#0a6fb8'], ['#7dffea', '#123a9a']],
+  },
+  {
+    name: 'Winternacht',
+    effects: ['snow', 'aurora', 'snow', 'breathe', 'aurora'],
+    palettes: [['#ffffff', '#5f8fd0'], ['#3dffb0', '#7a4bff'], ['#e6f4ff', '#3a6ab8'], ['#ffcf8a', '#a8481f']],
+  },
+  {
+    name: 'Party',
+    effects: ['bars', 'floor', 'laser', 'rings', 'disco', 'scope'],
+    palettes: [['#ff2bd6', '#22e0ff'], ['#ffe14a', '#ff2b6b'], ['#39ff88', '#7a2bff'], ['#ff8a3c', '#3dff9a']],
+  },
+  {
+    name: 'Spuk',
+    effects: ['ghosts', 'eyes', 'storm', 'lightning', 'portal'],
+    palettes: [['#e6f4ff', '#6a4bff'], ['#ffd83c', '#ff3b1f'], ['#cfe4ff', '#5a5bff'], ['#8affc9', '#3a1f7a']],
+  },
+  {
+    name: 'Silvester',
+    effects: ['fireworks', 'fireworks', 'sparks', 'disco', 'runner'],
+    palettes: [['#ffd23c', '#ff3d81'], ['#7fd4ff', '#ffffff'], ['#ffe9a0', '#ff7a1a'], ['#39ff88', '#ffd23c']],
+  },
+  {
+    name: 'Kaminabend',
+    effects: ['fire', 'breathe', 'fireflies', 'lavalamp', 'leaves'],
+    palettes: [['#ffb36b', '#b3307a'], ['#ffb300', '#e01800'], ['#e8ff5a', '#2f7a3a'], ['#ff8a1f', '#c4261d']],
   },
 ];

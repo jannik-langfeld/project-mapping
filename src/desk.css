@@ -1,0 +1,206 @@
+/*
+ * Look des Bedienfensters: dieselben Metalltafeln und Leuchtkanten wie am Handy. Anordnung und Maße stehen in style.css.
+ * Dauerhaft bewegt sich nur die leere Bühne. Alles andere reagiert auf die Maus, damit Laptop und Grafik dem Beamerbild gehören.
+ */
+.editor {
+  --bg: #06080e;
+  --panel: #0c1019;
+  --raised: #161c2a;
+  --line: #242d40;
+  --edge: #37445f;
+  --text: #edf1f8;
+  --soft: #95a2b9;
+  --accent: #22e0ff;
+  --live: #5cf08c;
+  --tinted: color-mix(in srgb, var(--accent) 20%, var(--panel));
+  --cut: 9px;
+  --shape: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  --display: Oxanium, 'Segoe UI', system-ui, sans-serif;
+  grid-template-columns: 236px minmax(0, 1fr) 324px;
+  scrollbar-color: var(--edge) transparent;
+}
+/* Show leuchtet türkis, Spiel bernsteinfarben: Man sieht sofort, wo man ist. */
+.editor.playing { --accent: #ffc53d; }
+
+.editor svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.editor :is(button, select, h2, h3, .status, .room-name, .surfaces .name, .check, output) { font-family: var(--display); font-weight: 600; }
+
+/* ---------- Grundbausteine ---------- */
+.editor :is(button, select, textarea, input:not([type]), input[type='number'], input[type='color']) { background-color: var(--raised); border-color: var(--line); border-radius: 3px; }
+.editor :is(textarea, input:not([type]), input[type='number']) { background-color: #080b12; }
+.editor :is(input:not([type]), input[type='number'], textarea, select):hover { border-color: var(--edge); }
+.editor :is(input:not([type]), input[type='number'], textarea):focus { outline: none; border-color: var(--accent); }
+.editor button:hover:not(:disabled) { background-color: #1f283b; border-color: var(--edge); }
+.editor button:active:not(:disabled) { background-color: var(--tinted); }
+.editor button.on { border-color: var(--accent); background-color: var(--tinted); }
+.editor button:disabled { opacity: .35; }
+.editor select {
+  appearance: none; padding-right: 26px; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--soft) 50%), linear-gradient(-45deg, transparent 50%, var(--soft) 50%);
+  background-size: 5px 5px; background-position: calc(100% - 14px) 55%, calc(100% - 9px) 55%; background-repeat: no-repeat;
+}
+.editor option { background: var(--panel); }
+
+/* Abgeschrägt sind nur die wichtigen Knöpfe. Die Fläche ist die Leuchtkante, ::before das Innere. */
+.editor :is(button.primary, .modes button, .tools button, .games button) {
+  position: relative; isolation: isolate; border: 0; border-radius: 0; clip-path: var(--shape); background: var(--rim, var(--line));
+}
+.editor :is(button.primary, .modes button, .tools button, .games button)::before {
+  content: ''; position: absolute; inset: 1.5px; z-index: -1; clip-path: var(--shape); background: var(--fill, linear-gradient(165deg, #1b2335, #0d121d 70%));
+}
+.editor :is(button.primary, .modes button, .tools button, .games button):focus-visible { outline-offset: -4px; }
+.editor :is(.modes, .tools, .games) button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 55%, var(--edge)); }
+.editor :is(.modes, .tools, .games) button.on {
+  --rim: linear-gradient(120deg, #fff, var(--accent) 40%); --fill: linear-gradient(165deg, color-mix(in srgb, var(--accent) 42%, var(--panel)), color-mix(in srgb, var(--accent) 10%, var(--panel)) 80%);
+  background: var(--rim);
+}
+.editor button.primary, .editor button.primary:hover:not(:disabled) { background: linear-gradient(120deg, #fff, var(--accent) 45%); color: #04161b; font-weight: 700; padding: 8px 16px; }
+.editor button.primary { --fill: linear-gradient(165deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent) 60%); }
+.editor button.primary:hover:not(:disabled) { --fill: color-mix(in srgb, var(--accent) 60%, #fff); }
+.editor button.primary:disabled { opacity: 1; background: var(--line); color: var(--soft); --fill: var(--raised); }
+
+/* Schalter statt Häkchen */
+.editor input[type='checkbox'] {
+  appearance: none; flex: none; width: 30px; height: 16px; margin: 0; cursor: pointer; border: 1px solid var(--edge); border-radius: 3px;
+  background: linear-gradient(var(--soft), var(--soft)) 2px 50% / 11px 10px no-repeat #080b12;
+}
+.editor input[type='checkbox']:checked { border-color: var(--accent); background: linear-gradient(var(--accent), var(--accent)) calc(100% - 2px) 50% / 11px 10px no-repeat var(--tinted); }
+.editor .check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+/* Regler als Energiebalken. Der Schatten des Griffs füllt die Spur bis zum linken Rand. */
+.editor input[type='range'] { appearance: none; height: 14px; overflow: hidden; border: 1px solid var(--line); border-radius: 2px; background: #080b12; cursor: ew-resize; }
+.editor input[type='range']:hover { border-color: var(--edge); }
+.editor input[type='range']::-webkit-slider-thumb {
+  appearance: none; width: 5px; height: 14px; background: #fff; box-shadow: -400px 0 0 397.500px color-mix(in srgb, var(--accent) 62%, var(--panel));
+}
+.editor input[type='range']::-moz-range-thumb { width: 5px; height: 14px; border: 0; border-radius: 0; background: #fff; }
+.editor input[type='range']::-moz-range-progress { height: 14px; background: color-mix(in srgb, var(--accent) 62%, var(--panel)); }
+.editor input[type='color'] { cursor: pointer; }
+.editor input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+.editor input[type='color']::-webkit-color-swatch { border: 0; border-radius: 1px; }
+
+.editor h2 { display: flex; align-items: center; gap: 9px; margin: 22px 0 9px; font-size: 14px; font-weight: 700; letter-spacing: .02em; color: var(--text); }
+.editor :is(aside > h2:first-child, .controls h2, .program h2, .scan-box h2) { margin: 0; }
+.editor aside.left > h2:first-child { margin-bottom: 9px; }
+.editor h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--edge), transparent); }
+.editor h2 b { flex: none; width: 22px; height: 22px; display: grid; place-content: center; color: #171003; background: var(--accent); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.editor .show-panel > h2 { margin-top: 22px; }
+.editor .controls label:not(.check) { color: var(--soft); font-size: 13px; }
+.editor .controls label :is(select, textarea, input) { color: var(--text); font-size: 14px; }
+
+/* ---------- Kopfzeile ---------- */
+.editor header { min-height: 58px; padding: 8px 14px; gap: 10px; background: linear-gradient(#121826, #0b0f18); border-bottom-color: var(--line); position: relative; }
+.editor header::after { content: ''; position: absolute; left: 0; bottom: -1px; width: 320px; height: 1px; background: linear-gradient(90deg, var(--accent), transparent); }
+.editor .modes { gap: 0; }
+.editor .modes button { display: flex; align-items: center; gap: 8px; padding: 9px 18px; font-size: 15px; font-weight: 700; border-radius: 0; color: var(--soft); }
+.editor .modes button.on { color: #fff; }
+.editor .modes button.on svg { color: var(--accent); }
+.room { display: flex; align-items: center; }
+.editor header .room > * { border-radius: 0; margin-left: -1px; }
+.editor header .room > select { width: 28px; padding: 6px 0; background-position: 9px 55%, 14px 55%; color: transparent; }
+.editor header .room > button { background: none; color: var(--soft); padding-inline: 9px; }
+.editor header .room > button:hover { color: var(--text); background: var(--raised); }
+.editor .square { display: grid; place-content: center; width: 34px; height: 34px; padding: 0; }
+.editor header .primary { display: flex; align-items: center; gap: 8px; }
+.editor header .primary svg { width: 20px; height: 20px; }
+.editor .status { display: flex; align-items: center; gap: 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.editor .status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #3a465e; }
+.editor .status.live { color: var(--live); }
+.editor .status.live::before { background: var(--live); box-shadow: 0 0 10px var(--live); }
+
+/* ---------- Linke Spalte ---------- */
+.editor aside { background: linear-gradient(#0e131e, #0a0d15); scrollbar-width: thin; }
+.editor .tools button { display: grid; justify-items: center; gap: 5px; padding: 10px 4px 8px; font-size: 13px; }
+.editor .tools svg { width: 24px; height: 24px; color: var(--soft); }
+.editor .tools button:hover svg { color: var(--text); }
+.editor .tools button.on svg { color: var(--accent); }
+.scan-start { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.scan-start svg { color: var(--accent); }
+.editor .surfaces { gap: 3px; }
+.editor .surfaces li { position: relative; padding: 3px 3px 3px 10px; border-radius: 3px; border-color: transparent; background: rgba(255, 255, 255, .025); }
+.editor .surfaces li:hover { background: var(--raised); }
+.editor .surfaces li.on { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: var(--tinted); }
+.editor .surfaces li.none { background: none; }
+.editor .surfaces button { display: grid; place-content: center; min-width: 26px; height: 26px; padding: 0 5px; background: none; border-color: transparent; color: var(--soft); }
+.editor .surfaces button:hover:not(:disabled) { color: var(--text); background: var(--line); }
+.editor .surfaces button svg { width: 15px; height: 15px; }
+.tint { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 3px 0 0 3px; background: var(--edge); }
+.editor .moods button { position: relative; overflow: hidden; padding: 8px 6px 12px; font-size: 13px; }
+.editor .moods button::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--tint, linear-gradient(90deg, #ff2b6b, #ffcf4a, #39ff88, #22e0ff, #b48cff)); opacity: .75; transform-origin: 50% 100%; transition: transform .16s ease-out, opacity .16s; }
+.editor .moods button:hover:not(:disabled)::after { transform: scaleY(1.8); opacity: 1; }
+.editor .meter i { background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 30%, var(--panel))); border-radius: 0; }
+
+/* ---------- Bühne ---------- */
+.editor main {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, .02) 0 1px, transparent 1px 26px), var(--bg);
+}
+.editor .stage { box-shadow: 0 0 0 1px var(--edge), 0 18px 50px rgba(0, 0, 0, .6); }
+/* Vier Eckwinkel wie um den QR-Code am Beamer. */
+.editor .stage::after {
+  --arm: 22px; --k: linear-gradient(var(--accent), var(--accent));
+  content: ''; position: absolute; inset: -7px; pointer-events: none;
+  background: var(--k) 0 0 / var(--arm) 2px, var(--k) 0 0 / 2px var(--arm), var(--k) 100% 0 / var(--arm) 2px, var(--k) 100% 0 / 2px var(--arm),
+    var(--k) 0 100% / var(--arm) 2px, var(--k) 0 100% / 2px var(--arm), var(--k) 100% 100% / var(--arm) 2px, var(--k) 100% 100% / 2px var(--arm);
+  background-repeat: no-repeat;
+}
+/* 48 × 27 Punkte, davon 32 × 18 für das Bild: rundherum bleibt ein Viertel Rand für den Schein. */
+.editor .stage .aura { inset: -25%; width: 150%; height: 150%; z-index: -1; filter: blur(16px); mix-blend-mode: screen; pointer-events: none; }
+.playing .aura { display: none; }
+.editor .empty { gap: 8px; }
+.editor .empty strong { font: 700 26px/1.2 var(--display); }
+.editor .empty::before {
+  content: ''; justify-self: center; width: 120px; height: 68px; margin-bottom: 14px; border: 2px dashed var(--accent);
+  animation: invite 2.6s ease-in-out infinite alternate;
+}
+@keyframes invite { from { transform: perspective(300px) rotateY(-24deg) scale(.86); opacity: .45; } to { transform: perspective(300px) rotateY(18deg); opacity: 1; } }
+.editor .tip { position: relative; margin-top: 6px; font-size: 13px; }
+
+/* ---------- Programm ---------- */
+.editor .program { position: relative; background: linear-gradient(#121826, #0b0f18); border-color: var(--line); border-radius: 0; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); padding: 12px 16px; }
+.editor .program h2::after { display: none; }
+.editor .scene .strip i { border-radius: 1px; }
+.editor .scene.live { box-shadow: inset 0 0 0 1px var(--live); }
+.editor .track .name { background: none; border-color: transparent; }
+.editor .lane { background: #080b12; border-radius: 2px; }
+.editor .lane .bar { border-radius: 2px; }
+.editor .tracks .needle { background: var(--live); }
+
+/* ---------- Rechte Spalte ---------- */
+.editor .chips button { border-radius: 3px; padding: 4px 9px; }
+.editor .effects button { position: relative; padding: 0 0 7px; overflow: hidden; font-size: 13px; }
+.editor .effects canvas { border-radius: 0; margin-bottom: 6px; transition: transform .22s ease-out; transform-origin: 50% 100%; }
+.editor .effects button:hover canvas { transform: scale(1.07); }
+.editor .effects button.on { box-shadow: 0 0 0 1px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+.editor .layers { border-radius: 3px; background: #080b12; }
+
+.editor .games { grid-template-columns: 1fr; }
+.editor .games button { display: flex; align-items: center; gap: 12px; padding: 12px 14px; font-size: 16px; font-weight: 700; text-align: left; }
+.editor .games svg { width: 28px; height: 28px; color: var(--soft); transition: transform .16s ease-out; }
+.editor .games button:hover svg { transform: translateX(3px); }
+.editor .games button.on svg { color: var(--accent); }
+.editor .game-panel .controls { border-top: 0; padding-top: 8px; }
+.editor .palette h3 { color: var(--soft); }
+.editor .items button { font-size: 11.5px; background: radial-gradient(70% 60% at 50% 34%, #202a3e, #0f1521); }
+.editor .items button:hover { border-color: var(--accent); }
+.editor .items canvas { transition: transform .16s ease-out; }
+.editor .items button:hover canvas { transform: translateY(-2px) scale(1.08); }
+.editor .items .icon { color: var(--accent); }
+.editor .players li { padding: 7px 10px; background: var(--raised); font-variant-numeric: tabular-nums; }
+.editor .dot { width: 12px; height: 14px; border-radius: 0; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+/* Start und Pause bleiben beim Blättern erreichbar. */
+.launch { position: sticky; bottom: -14px; z-index: 2; display: flex; gap: 8px; margin: 0 -14px -14px; padding: 12px 14px 14px; background: #0a0d15; border-top: 1px solid var(--line); }
+.launch .primary { flex: 1; font-size: 16px; }
+.playing aside.right { scroll-padding-bottom: 80px; }
+
+/* ---------- Schwebende Fenster ---------- */
+.editor :is(.popup, .scan-box) { background: linear-gradient(#141b2a, #0c1019); border: 1px solid var(--edge); border-top: 2px solid var(--accent); border-radius: 3px; box-shadow: 0 20px 60px rgba(0, 0, 0, .75); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .editor :is(.popup, .scan-box):not([hidden]) { animation: open .14s ease-out; }
+  .editor :is(.show-panel, .game-panel) { animation: open .2s ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor *, .editor *::before, .editor *::after { animation: none !important; transition: none !important; }
+}
+@keyframes open { from { opacity: 0; transform: translateY(8px); } }
