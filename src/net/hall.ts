@@ -23,7 +23,7 @@ function podium(rows: BoardRow[]): HTMLElement {
   return el('div', { className: 'podium' }, ...[2, 1, 3].map((place) => {
     const row = rows.find((r) => r.rank === place);
     const node = el('div', { className: `place p${place} ${row ? '' : 'empty'}` },
-      ...(row ? [soldier(row.style, place === 3 ? -1 : 1), el('strong', { textContent: row.name }), span(`${row.score} Punkte`)] : [span('frei')]),
+      ...(row ? [soldier(row.skin, row.style, place === 3 ? -1 : 1), el('strong', { textContent: row.name }), span(`${row.score} Punkte`)] : [span('frei')]),
       el('div', { className: 'step' }, el('b', { textContent: String(place) })));
     if (row) node.style.setProperty('--tone', colorOf(row.style));
     return node;

@@ -19,6 +19,7 @@
 | `game/bash-stage.ts` | Macht aus dem Level eine Arena: Abgrund statt Boden, Stege in großen Lücken, Startplätze |
 | `game/bash-bot.ts` | Computergegner von Abrissparty |
 | `game/bash-draw.ts`, `game/bash-hud.ts` | Aussehen und Anzeigen von Abrissparty |
+| `game/skins.ts`, `game/figures.ts` | Wählbare Figuren: Kennung und Name, dazu das Aussehen |
 | `game/draw.ts` | Zeichnet alles auf ein 2D-Canvas über den Animationen |
 
 ## Ablauf
@@ -34,6 +35,12 @@ Tafeln in `screens.ts` sind vorgezeichnete Bilder (`Sprite`), die nur bei neuem 
 Eine Person ist ihr Name, ohne Groß- und Kleinschreibung. Gleichzeitig gleiche Namen bekommen eine Nummer, die sich das Handy merkt. `GameSession` sammelt je Runde und schreibt erst beim Sieg, abgebrochene Runden zählen nicht. Allein ohne Gegner zählen nur die Punkte. Ein Abschuss gehört dem, der in den letzten vier Sekunden zuletzt getroffen hat.
 
 Spiele melden ihre Werte mit `Arena.mark(p, key)`. Welche zählen, wie (Summe, beste Runde, kleinster Wert) und unter welcher Überschrift, steht nur in `GAME_STATS` (`protocol.ts`). Speichern, Rangliste je Spiel, Gesamtliste und Rekorde am Handy (`net/hall.ts`) und auf der Wand (`Screens.drawHall`) entstehen daraus. Ranglistenpunkte über alle Spiele vergibt `scoreOf`: 1 fürs Mitspielen, bei Sieg 2 je menschlichem Gegner dazu, gegen den Computer 1 nur für den Sieg. Gemeinsame Spiele (`Arena.coop`) geben 1, bei Erfolg 3.
+
+## Figuren
+
+Eine Figur (`Player.skin`) ändert nur das Aussehen, nie Werte oder Trefferfläche. Der Laptop merkt sie sich zum Namen (`Stats.wear`), das Handy zusätzlich bei sich; eine eigene Wahl am Handy gilt vor dem Gemerkten (`sure`).
+
+Neue Figur: Eintrag in `SKINS` und in `LOOKS`, Auswahl und Bestenliste folgen von selbst. `body` wird einmal vorgemalt und darf aufwändig sein, `behind` (Schal, Schweif) läuft je Bild und bleibt bei wenigen Strichen. Kanten und Augen tragen die Spielerfarbe, der Umriss muss auch klein an der Wand erkennbar sein. In der Panzerschlacht schaut die Figur aus der Luke.
 
 ## Ruckelfrei
 

@@ -1,6 +1,7 @@
 import { contains, type Vec2 } from '../geometry';
 import type { ControllerId, Phase } from '../net/protocol';
 import { crossing, FIGURE_RADIUS, isClear, nearestOn, within, yAt, type Level, type Platform } from './level';
+import type { SkinId } from './skins';
 import { Machines, type PowerId, type World } from './machines';
 
 export const PLAYER_STYLES = [
@@ -23,7 +24,9 @@ export interface Player {
   token: string;
   /** Selbst gewählter Name, leer an der Tastatur und beim Computer. */
   name: string;
+  /** Farbe und gewähltes Aussehen. */
   style: number;
+  skin: SkinId;
   x: number;
   y: number;
   vx: number;
@@ -149,7 +152,7 @@ export abstract class Arena<P extends Player = Player> {
     const style = PLAYER_STYLES.findIndex((_, i) => !this.players.some((p) => p.style === i));
     if (style < 0) return null;
     const player = this.create({
-      token, name: '', style, x: 0, y: 0, vx: 0, vy: 0, dir: 1, ground: null, air: 1, wanted: 1, stunned: 0, portalWait: 0, safe: 0,
+      token, name: '', style, skin: token === BOT ? 'android' : 'soldier', x: 0, y: 0, vx: 0, vy: 0, dir: 1, ground: null, air: 1, wanted: 1, stunned: 0, portalWait: 0, safe: 0,
       loose: 0, out: false, score: 0, input: IDLE, rtt: 0, power: null, airJump: false, wall: null, lastWall: 0,
     });
     this.players.push(player);

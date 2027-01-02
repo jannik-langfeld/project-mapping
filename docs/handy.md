@@ -19,6 +19,7 @@ Der öffentliche PeerJS-Dienst vermittelt nur den ersten Kontakt, danach läuft 
 ## Name und Menü
 
 - Der Name geht erst über die direkte Verbindung (`name`), nie über den Vermittler. Wer seinen Namen schon einmal eingegeben hat, ist sofort im Spiel; der Tipp auf „Mitspielen“ holt nur noch das Vollbild.
+- Die Figur kommt mit dem Namen (`name`) oder später aus dem Menü (`skin`, auch mitten in der Runde). Beim ersten Mal schlägt das Handy eine zufällige vor.
 - Menübefehle (`PhoneAction`) laufen über den verlässlichen Kanal. Jeder Mitspieler darf pausieren und beenden, damit niemand auf ein ausgeschaltetes Handy warten muss.
 - Das Spiel wechselt am Handy nur in der Lobby. `output.ts` übernimmt es sofort und meldet es dem Bedienfenster (`choose`).
 

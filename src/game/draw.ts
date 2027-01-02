@@ -1,5 +1,6 @@
 import { PLAYER_STYLES, RADIUS, type Player } from './arena';
 import { GRENADE_SPEED, lookDirection, WEAPONS, type Brawl, type Fighter } from './brawl';
+import { drawBody, LOOKS } from './figures';
 import type { Level, Zone } from './level';
 import { text } from './text';
 import { chip, fade, flame, glow, lamp, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from './style';
@@ -160,9 +161,10 @@ export function drawStar(ctx: Ctx, x: number, y: number, r: number, t: number): 
   ctx.restore();
 }
 
-/** Soldat im Kampfanzug: dunkle Panzerung, Kanten, Visier und Schal in der Spielerfarbe. */
+/** Figur mit dem gewählten Aussehen: Kanten, Augen und Wehendes in der Spielerfarbe. */
 export function drawPlayer(ctx: Ctx, p: Player, size: number, t: number): void {
   const { color } = PLAYER_STYLES[p.style];
+  const look = LOOKS[p.skin];
   const speed = Math.abs(p.vx) / size;
   const running = p.ground !== null && speed > 30;
   const dizzy = p.stunned > 0;
@@ -176,22 +178,18 @@ export function drawPlayer(ctx: Ctx, p: Player, size: number, t: number): void {
   ctx.scale(p.dir, 1);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  // Schal weht gegen die Bewegung.
-  const wind = Math.min(1, speed / 400);
-  const tail: number[] = [-3, -11];
-  for (let i = 1; i <= 5; i++) tail.push(-3 - i * (3 + wind * 4), -11 + i * (4.5 - wind * 4.2) - Math.max(-14, Math.min(14, p.vy * 0.012)) * (i / 5) + Math.sin(t * 9 - i * 1.1) * (1 + wind * 2));
-  neon(ctx, poly(tail, false), color, 3.6, false);
+  look.behind(ctx, color, { t, wind: Math.min(1, speed / 400), vy: p.vy, air: !p.ground });
   const leg = (phase: number, front: boolean): void => {
     let foot = [front ? 6 : -6, 25];
     if (running) foot = [Math.sin(phase) * 15, 25 - Math.max(0, Math.cos(phase)) * 10];
     else if (!p.ground) foot = front ? [10, p.vy < 0 ? 14 : 21] : [-8, p.vy < 0 ? 24 : 18];
-    const knee = [foot[0] * 0.45 + 5.5, (6 + foot[1]) / 2];
-    const limb = poly([0, 6, ...knee, ...foot], false);
+    const { wide, knee } = look.leg;
+    const limb = poly([0, 6, foot[0] * 0.45 + knee, (6 + foot[1]) / 2, ...foot], false);
     ctx.strokeStyle = fade(color, front ? 1 : 0.55);
-    ctx.lineWidth = 9.5;
+    ctx.lineWidth = wide + 3;
     ctx.stroke(limb);
-    ctx.strokeStyle = front ? '#2a3347' : '#151b28';
-    ctx.lineWidth = 6.5;
+    ctx.strokeStyle = front ? look.leg.front : look.leg.back;
+    ctx.lineWidth = wide;
     ctx.stroke(limb);
     ctx.strokeStyle = fade(color, front ? 1 : 0.55);
     ctx.lineWidth = 4;
@@ -202,21 +200,7 @@ export function drawPlayer(ctx: Ctx, p: Player, size: number, t: number): void {
   ctx.translate(0, 6);
   ctx.rotate(lean + (dizzy ? Math.sin(t * 14) * 0.2 : 0));
   ctx.translate(0, -6 + breath);
-  // Rückenmodul, Rumpf, Schulter
-  plate(ctx, chip(-14, -11, 8, 15, 2), -11, 4, fade(color, 0.6), STYLE.dark);
-  plate(ctx, poly([-9, -13, 9, -13, 11, -5, 6, 8, -6, 8, -10, -4]), -13, 8, color);
-  neon(ctx, poly([1, -8, 6, -8, 3, -1]), color, 1.4);
-  // Helm mit Visier
-  plate(ctx, poly([-9, -15, -11, -24, -6, -32, 3, -33, 10, -28, 11, -20, 7, -14]), -33, -14, color);
-  const visor = poly([1, -27, 10.5, -26, 11.5, -20.5, 3, -21]);
-  const blink = dizzy ? Math.sin(t * 40) > 0 : true;
-  ctx.fillStyle = blink ? color : '#10141f';
-  ctx.fill(visor);
-  if (blink) {
-    glow(ctx, 9, -23.5, 15, color, 0.7);
-    ctx.fillStyle = 'rgba(255,255,255,.85)';
-    ctx.fill(poly([4, -26, 10, -25.4, 10.4, -23.6, 4.4, -24]));
-  }
+  drawBody(ctx, p.skin, color, !dizzy || Math.sin(t * 40) > 0);
   ctx.restore();
 }
 
@@ -333,7 +317,7 @@ export function drawFighters(ctx: Ctx, game: Brawl, t: number): void {
     // Energie als zehn schräge Segmente über dem Helm
     const health = p.hp / game.level.rules.health;
     const w = r * 0.24;
-    const y = p.y - r * 1.8;
+    const y = p.y - r * 2.05;
     const tone = health > 0.5 ? STYLE.heal : health > 0.25 ? STYLE.gold : STYLE.danger;
     for (let i = 0; i < 10; i++) {
       const x = p.x + (i - 5) * w * 1.1;
@@ -414,6 +398,12 @@ function drawTank(ctx: Ctx, p: Tank, size: number): void {
   neon(ctx, poly([14, 0, 32, 0], false), color, 1.6);
   ctx.restore();
   ctx.scale(p.dir, 1);
+  // Die Figur schaut aus der Luke.
+  ctx.save();
+  ctx.translate(-4, -24);
+  ctx.scale(0.62, 0.62);
+  drawBody(ctx, p.skin, color);
+  ctx.restore();
   plate(ctx, poly([-19, -5, -15, -17, 6, -20, 17, -12, 20, -5]), -20, -5, color);
   ctx.strokeStyle = STYLE.rim;
   ctx.lineWidth = 1.5;

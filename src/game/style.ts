@@ -146,3 +146,27 @@ export function lightning(ctx: Ctx, x0: number, y0: number, x1: number, y1: numb
   }
   neon(ctx, poly(points, false), color, width);
 }
+
+// ---------- Vorgemaltes ----------
+/** Feinheit der Bilder in groben Stufen, damit ein etwas gröberes Beamerbild nicht alles neu malen lässt. */
+export const fine = (ctx: Ctx, size: number, most = 3): number => {
+  const m = ctx.getTransform();
+  return Math.min(most, Math.max(0.5, Math.ceil((Math.hypot(m.a, m.b) || 1) * size * 2) / 2));
+};
+const art = new Map<string, ImageBitmap>();
+/** Malt ein Bild um seine Mitte einmal und kopiert es danach nur noch. */
+export function stamp(ctx: Ctx, key: string, w: number, h: number, k: number, paint: (g: Ctx) => void, scale = 1): void {
+  const name = `${key}|${k}`;
+  let made = art.get(name);
+  if (!made) {
+    const c = new OffscreenCanvas(Math.max(1, Math.ceil(w * k)), Math.max(1, Math.ceil(h * k)));
+    const g = c.getContext('2d')! as unknown as Ctx;
+    g.scale(k, k);
+    g.translate(w / 2, h / 2);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    paint(g);
+    art.set(name, (made = c.transferToImageBitmap()));
+  }
+  ctx.drawImage(made, (-w / 2) * scale, (-h / 2) * scale, w * scale, h * scale);
+}

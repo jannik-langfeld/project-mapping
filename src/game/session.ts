@@ -10,6 +10,7 @@ import { defaultPanels } from './hud';
 import { buildLevel, levelKey, type Level } from './level';
 import { POWERS } from './machines';
 import { Screens } from './screens';
+import type { SkinId } from './skins';
 import { personKey, Stats } from './stats';
 import { text } from './text';
 import { SHELLS, Tanks, type Tank } from './tanks';
@@ -55,6 +56,7 @@ export class GameSession {
   private keys = new Set<string>();
   /** Namen je Handy, auch über einen Verbindungsabbruch hinweg. */
   private names = new Map<string, string>();
+  private skins = new Map<string, SkinId>();
   private stats = new Stats();
   /** Bestenliste auf der Wand, bis die Zeit um ist oder die Runde beginnt. */
   private hall: { board: Board; left: number } | null = null;
@@ -68,7 +70,7 @@ export class GameSession {
     this.host = new Host({
       join: (token) => {
         const p = this.game.join(token);
-        if (p) p.name = this.names.get(token) ?? '';
+        if (p) Object.assign(p, { name: this.names.get(token) ?? '', skin: this.skins.get(token) ?? p.skin });
         return p !== null;
       },
       leave: (token) => {
@@ -98,7 +100,7 @@ export class GameSession {
     this.game = create(id, this.level, size);
     for (const p of players) {
       const next = p.token === BOT ? null : this.game.join(p.token);
-      if (next) next.name = p.name;
+      if (next) Object.assign(next, { name: p.name, skin: p.skin });
     }
     this.particles = [];
     this.told.clear();
@@ -140,7 +142,8 @@ export class GameSession {
   }
 
   private obey(token: string, m: PhoneAction): void {
-    if (m.t === 'name') this.rename(token, m.name);
+    if (m.t === 'name') this.rename(token, m);
+    else if (m.t === 'skin') this.dress(token, m.id);
     else if (m.t === 'stats') this.host.send(token, { t: 'stats', board: this.stats.board(this.names.get(token)) });
     else if (m.t === 'buy') { if (this.game.id === 'wave') this.game.buy(token, m.id); }
     else if (m.t === 'ready') { if (this.game.id === 'wave') this.game.ready(token); }
@@ -151,7 +154,7 @@ export class GameSession {
   }
 
   /** Zwei gleichzeitige Mitspieler mit demselben Namen bekommen eine Nummer, damit sich ihre Statistik nicht mischt. */
-  private rename(token: string, wish: string): void {
+  private rename(token: string, { name: wish, skin, sure }: Extract<PhoneAction, { t: 'name' }>): void {
     const taken = new Set(this.game.players.filter((p) => p.token !== token && p.name).map((p) => personKey(p.name)));
     let name = wish;
     for (let i = 2; taken.has(personKey(name)); i++) name = `${wish.slice(0, NAME_LENGTH - 2).trim()} ${i}`;
@@ -161,6 +164,16 @@ export class GameSession {
     this.told.delete(`shop ${token}`);
     const p = this.game.players.find((q) => q.token === token);
     if (p) p.name = name;
+    this.dress(token, (sure && skin) || this.stats.skinOf(name) || skin || this.skins.get(token) || 'soldier');
+  }
+
+  /** Nur das Aussehen ändert sich, deshalb geht das auch mitten in der Runde. */
+  private dress(token: string, skin: SkinId): void {
+    this.skins.set(token, skin);
+    const p = this.game.players.find((q) => q.token === token);
+    if (p) p.skin = skin;
+    const name = this.names.get(token);
+    if (name) this.stats.wear(name, skin);
   }
 
   /** Runde zu Ende gespielt. Abgebrochene Runden kommen hier nie an. */
@@ -261,7 +274,7 @@ export class GameSession {
         : phase === 'lobby' ? (this.game.id === 'bash' ? 'Aufwärmen · Schlag halten wirft den Haken' : 'Aufwärmen') : this.progress(p);
       const { game } = this;
       const waiting = phase !== 'lobby' && phase !== 'won' && (p.out || (game.id === 'tanks' && phase === 'play' && game.active !== p));
-      const message: ToPhone = { t: 'you', name: nameOf(p), person: p.name, color: style.color, score: p.score, phase, text: words, pad: game.id === 'climb' ? 'jump' : 'shoot',
+      const message: ToPhone = { t: 'you', name: nameOf(p), person: p.name, color: style.color, skin: p.skin, score: p.score, phase, text: words, pad: game.id === 'climb' ? 'jump' : 'shoot',
         labels: game.id === 'tanks' ? ['Halten zum Schießen', `Geschoss: ${SHELLS[(p as Tank).shell].name}`] : [game.id === 'wave' && (p as Guard).carry ? 'Aufstellen' : game.id === 'bash' ? 'Schlag · halten: Haken' : 'Schießen', 'Springen'], wait: waiting, tank: game.id === 'tanks', paused: game.paused, game: game.id };
       const now = JSON.stringify(message);
       if (this.told.get(p.token) === now) continue;
@@ -340,7 +353,7 @@ export class GameSession {
     for (const p of game.players) if (!p.out && p.power?.id !== 'ghost') drawPower(ctx, p, game.size);
     // Vor der Runde sieht jeder, welche Figur seine ist; danach stören Namen nur.
     if (game.phase === 'lobby' || game.phase === 'countdown') {
-      for (const p of game.players) if (p.name && !p.out) text(ctx, p.name, p.x, p.y - RADIUS * game.size * 2.4, 30, PLAYER_STYLES[p.style].color);
+      for (const p of game.players) if (p.name && !p.out) text(ctx, p.name, p.x, p.y - RADIUS * game.size * 2.75, 30, PLAYER_STYLES[p.style].color);
     }
     drawParticles(ctx, this.particles);
     this.screens.over(ctx, game, this.panels, t, this.hall?.board);

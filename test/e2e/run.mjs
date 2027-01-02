@@ -74,7 +74,7 @@ const scenarios = {
     const fifth = await env.browser.newPage();
     await fifth.goto(phones[0].page.url());
     await fifth.fill('.join input', 'Fünf');
-    await fifth.click('.join button');
+    await fifth.click('.join .go');
     await until(async () => (await fifth.textContent('body'))?.includes('belegt'), 'fünftes Handy abgewiesen');
     await fifth.close();
     await phones[1].page.click('button:has-text("Runde starten")');
@@ -187,6 +187,60 @@ const scenarios = {
     await again.waitForTimeout(3000);
     assert.equal((await r.players()).length, 2, 'kein dritter Platz');
     assert.ok((await again.textContent('.bar')).includes('Patrick'), 'neuer Tab bleibt verbunden');
+    await r.close();
+  },
+
+  /** Figur beim Beitreten wählen, im Menü wechseln, am Namen wiedererkennen. */
+  async figuren(env) {
+    const r = await room(env, 'Regalklettern');
+    await r.beamer.setViewportSize({ width: 1920, height: 1080 });
+    const worn = (p) => p.page.evaluate(() => localStorage.skin);
+    const one = await r.phone(PORTRAIT, 'Patrick', 'Cyberwolf');
+    const two = await r.phone(LANDSCAPE, 'Lena', 'Alien');
+    const more = [await r.phone(LANDSCAPE, 'Jonas', 'Kosmonaut'), await r.phone(LANDSCAPE, 'Mia', 'Phantom')];
+    await until(async () => (await worn(one)) === 'wolf' && (await worn(two)) === 'alien' && (await worn(more[1])) === 'phantom', 'gewählte Figuren');
+    await r.beamer.waitForTimeout(1500);
+    await r.shot('figuren-klettern');
+    await one.page.click('.open-menu');
+    await one.page.waitForTimeout(700);
+    await one.shot('figuren-menue-hochkant');
+    await one.page.click('.sheet button:has-text("Figur wechseln")');
+    await one.page.waitForTimeout(700);
+    await one.shot('figuren-wahl-hochkant');
+    await one.page.click('.sheet .close');
+    await two.page.click('.open-menu');
+    await two.page.click('.sheet button:has-text("Spiel wechseln")');
+    await two.page.click('.sheet button:has-text("Möbelkrieg")');
+    await two.page.waitForSelector('.phone.shooter');
+    await two.page.click('.open-menu');
+    await two.page.waitForTimeout(700);
+    await two.shot('figuren-menue-quer');
+    await two.page.click('.sheet button:has-text("Figur wechseln")');
+    await two.page.waitForTimeout(700);
+    await two.shot('figuren-wahl-quer');
+    await two.page.click('.sheet .tile:has-text("Androide")');
+    await until(async () => (await worn(two)) === 'android', 'Wechsel im Menü');
+    await r.beamer.waitForTimeout(600);
+    await r.shot('figuren-krieg');
+    // Neues Handy ohne eigene Wahl: Der Laptop kennt Lenas Figur noch.
+    await two.page.close();
+    await until(async () => (await r.players()).length === 3, 'Platz wird frei', 15000);
+    const fresh = await r.phone(LANDSCAPE, 'lena');
+    await until(async () => (await worn(fresh)) === 'android', 'Figur gehört zum Namen');
+    await fresh.page.reload();
+    await fresh.page.waitForSelector('.join .tile.on:has-text("Androide")');
+    await fresh.page.waitForTimeout(500);
+    await fresh.shot('figuren-beitreten-quer');
+    await one.page.reload();
+    await one.page.waitForSelector('.join .tile.on:has-text("Cyberwolf")');
+    await one.page.waitForTimeout(500);
+    await one.shot('figuren-beitreten-hochkant');
+    await fresh.page.click('.join .go');
+    await fresh.page.click('.open-menu');
+    await fresh.page.click('.sheet button:has-text("Spiel wechseln")');
+    await fresh.page.click('.sheet button:has-text("Panzerschlacht")');
+    await r.beamer.waitForTimeout(1500);
+    await r.shot('figuren-panzer');
     await r.close();
   },
 
