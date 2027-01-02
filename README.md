@@ -61,7 +61,7 @@ Steht der Beamer anders, hilft **Raum neu anpassen** oder ein neuer Scan. Passt 
 ## Spielen
 
 1. Oben auf **Spiel** umschalten und **Beamer starten**.
-2. QR-Code mit dem Handy scannen, bis zu vier Leute im selben WLAN. Namen eingeben und **Mitspielen** tippen.
+2. QR-Code mit dem Handy scannen, bis zu vier Leute im selben WLAN. Figur aussuchen, Namen eingeben und **Mitspielen** tippen.
 3. Spiel wählen und **Runde starten**.
 
 - **Regalklettern:** Links laufen, rechts oder mit Wischen nach oben springen. Wer zuerst fünf Sterne holt, gewinnt.
@@ -72,9 +72,9 @@ Steht der Beamer anders, hilft **Raum neu anpassen** oder ein neuer Scan. Passt 
 
 Der Controller läuft im Vollbild. Nur auf dem iPhone geht das im Browser nicht.
 
-Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Bestenliste zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. In Möbelkrieg, Panzerschlacht, Welle und Abrissparty wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
+Der Knopf **Menü** am Handy kann die Runde pausieren und beenden, die Bestenliste zeigen, zwischen den Runden das Spiel wechseln und den Namen ändern. **Figur wechseln** geht jederzeit; die Figuren sehen nur anders aus. In Möbelkrieg, Panzerschlacht, Welle und Abrissparty wechselt **Steuerung** zwischen drei Controllern: klassisch, zwei Joysticks, Kippen zum Laufen.
 
-Die Statistik gehört zum Namen und liegt im Browser des Laptops. Wer wieder mit demselben Namen spielt, zählt weiter, auch mit einem anderen Handy. Abgebrochene Runden zählen nicht.
+Statistik und Figur gehören zum Namen und liegen im Browser des Laptops. Wer wieder mit demselben Namen spielt, zählt weiter, auch mit einem anderen Handy. Abgebrochene Runden zählen nicht.
 
 Die **Bestenliste** zeigt die Besten über alle Spiele, eine Rangliste je Spiel und die Rekorde. „An der Wand zeigen“ bringt sie zwischen den Runden auf den Beamer. Punkte: 1 fürs Mitspielen, bei Sieg 2 je Gegner dazu, gegen den Computer 1 nur für den Sieg.
 

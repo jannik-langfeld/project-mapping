@@ -1,4 +1,5 @@
 import { GOODS, type GoodId, type Offer } from '../game/goods';
+import { readSkin, type SkinId } from '../game/skins';
 import type { Vec2 } from '../geometry';
 import { ALL_STEPS } from '../scan/stripes';
 
@@ -28,7 +29,9 @@ export interface PhoneInput {
 export interface PhonePing { t: 'ping'; at: number }
 /** Steuerung der Runde vom Menü am Handy aus. Jeder Mitspieler darf das. */
 export type RoundAction = 'start' | 'pause' | 'resume' | 'end';
-export type PhoneAction = { t: RoundAction } | { t: 'game'; id: GameId } | { t: 'name'; name: string } | { t: 'buy'; id: GoodId } | { t: 'ready' } | { t: 'stats' }
+export type PhoneAction = { t: RoundAction } | { t: 'game'; id: GameId } | { t: 'skin'; id: SkinId } | { t: 'buy'; id: GoodId } | { t: 'ready' } | { t: 'stats' }
+  /** `sure`: Die Figur gilt. Sonst ist sie nur ein Vorschlag, falls der Laptop zum Namen keine kennt. */
+  | { t: 'name'; name: string; skin?: SkinId; sure?: boolean }
   /** Bestenliste für eine Weile auf der Wand zeigen. */
   | { t: 'hall' };
 /** Handy-Scan: Streifenmuster anfordern (-1 beendet), Umriss auf der Wand zeigen, Fläche übernehmen. */
@@ -38,7 +41,7 @@ export type FromPhone = PhoneInput | PhonePing | PhoneAction | FromScan;
 export type ToPhone =
   | { t: 'pong'; at: number }
   /** `person` ist der vergebene Name, bei Doppelten mit Nummer; das Handy merkt ihn sich. */
-  | { t: 'you'; name: string; person: string; color: string; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean; paused: boolean; game: GameId }
+  | { t: 'you'; name: string; person: string; color: string; skin: SkinId; score: number; phase: Phase; text: string; pad: Pad; labels: [string, string]; wait: boolean; tank: boolean; paused: boolean; game: GameId }
   | { t: 'stats'; board: Board }
   /** Laden in der Bauzeit von „Welle“; `left` sind Sekunden bis zur nächsten Welle. */
   | { t: 'shop'; open: boolean; left: number; wave: number; money: number; ready: boolean; carry: boolean; offers: Offer[] }
@@ -98,7 +101,7 @@ export const GAME_STATS: Record<GameId, StatDef[]> = {
     { key: 'saves', record: 'Meiste Rettungen am Haken', mode: 'sum' },
   ],
 };
-export interface BoardRow { rank: number; name: string; me: boolean; style: number; score: number; rounds: number; wins: number; values: Record<string, number> }
+export interface BoardRow { rank: number; name: string; me: boolean; style: number; skin: SkinId; score: number; rounds: number; wins: number; values: Record<string, number> }
 export interface BoardRecord { game: GameId; key: string; name: string; style: number; value: number }
 /** Bestenliste: gesamt, je Spiel und die Rekorde. */
 export interface Board { all: BoardRow[]; games: Record<GameId, BoardRow[]>; records: BoardRecord[] }
@@ -152,7 +155,12 @@ export function readPhone(raw: unknown): FromPhone | null {
   }
   if (m.t === 'name') {
     const name = cleanName(m.name);
-    return name ? { t: 'name', name } : null;
+    const skin = readSkin(m.skin);
+    return name ? { t: 'name', name, ...(skin && { skin, sure: m.sure === true }) } : null;
+  }
+  if (m.t === 'skin') {
+    const id = readSkin(m.id);
+    return id && { t: 'skin', id };
   }
   if (m.t === 'ping') return { t: 'ping', at: clean(m.at, 0, Number.MAX_SAFE_INTEGER) };
   if (m.t === 'pattern') return Number.isInteger(m.n) && Number(m.n) >= -1 && Number(m.n) < ALL_STEPS ? { t: 'pattern', n: Number(m.n) } : null;

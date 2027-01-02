@@ -1,3 +1,4 @@
+import { readSkin, type SkinId } from './skins';
 import { GAME_IDS, GAME_STATS, type Board, type BoardRow, type GameId, type StatDef } from '../net/protocol';
 
 const KEY = 'project-mapping-stats';
@@ -7,10 +8,12 @@ const MOST = 200;
 interface Tally { score: number; rounds: number; wins: number; values: Record<string, number> }
 interface Profile {
   name: string;
-  /** Letzte gezählte Runde in Millisekunden seit 1970. */
+  /** Zuletzt dabei, in Millisekunden seit 1970. */
   seen: number;
   /** Zuletzt gespielte Farbe. */
   style: number;
+  /** Gewählte Figur. */
+  skin?: SkinId;
   games: Record<GameId, Tally>;
 }
 export interface RoundResult {
@@ -61,11 +64,21 @@ export class Stats {
       const saved: unknown = JSON.parse(storage.getItem(KEY) ?? '[]');
       for (const raw of Array.isArray(saved) ? saved : []) {
         if (typeof raw?.name !== 'string' || !raw.name) continue;
-        this.people.set(personKey(raw.name), { name: raw.name, seen: count(raw.seen), style: count(raw.style) % 4, games: byGame((id) => readTally(raw.games?.[id], id)) });
+        this.people.set(personKey(raw.name), { name: raw.name, seen: count(raw.seen), style: count(raw.style) % 4, skin: readSkin(raw.skin) ?? undefined, games: byGame((id) => readTally(raw.games?.[id], id)) });
       }
     } catch (error) {
       console.warn('Statistik konnte nicht gelesen werden.', error);
     }
+  }
+
+  skinOf(name: string): SkinId | null { return this.people.get(personKey(name))?.skin ?? null; }
+  /** Merkt sich die Figur zum Namen, auch wenn die Person noch keine Runde gespielt hat. */
+  wear(name: string, skin: SkinId): void {
+    const key = personKey(name);
+    const p = this.people.get(key) ?? { name, seen: 0, style: 0, games: byGame(tally) };
+    if (p.skin === skin) return;
+    this.people.set(key, Object.assign(p, { skin, seen: Date.now() }));
+    this.save();
   }
 
   add(name: string, game: GameId, round: RoundResult): void {
@@ -101,7 +114,7 @@ export class Stats {
     const mine = personKey(me);
     const people = [...this.people.entries()];
     const rank = (pick: (p: Profile) => Tally): BoardRow[] => people
-      .map(([key, p]) => ({ rank: 0, name: p.name, me: key === mine, style: p.style, ...pick(p) }))
+      .map(([key, p]) => ({ rank: 0, name: p.name, me: key === mine, style: p.style, skin: p.skin ?? 'soldier', ...pick(p) }))
       .filter((r) => r.rounds > 0 || Object.keys(r.values).length > 0)
       .sort((a, b) => b.score - a.score || b.wins - a.wins || a.rounds - b.rounds)
       .map((r, i) => ({ ...r, rank: i + 1 }))

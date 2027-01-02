@@ -1,5 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { el } from '../dom';
+import { readSkin, SKINS } from '../game/skins';
 import { createJoin, createMenu } from './menu';
 import { icon } from './art';
 import { createShop } from './shop';
@@ -23,6 +24,12 @@ export function startPhone(code: string): void {
   const token = localStorage.getItem('player') ?? crypto.randomUUID();
   localStorage.setItem('player', token);
   let person = cleanName(localStorage.getItem('name'));
+
+  const kept = readSkin(localStorage.getItem('skin'));
+  /** Beim ersten Mal ein zufälliger Vorschlag, damit nicht alle gleich aussehen. */
+  let skin = kept ?? SKINS[Math.floor(Math.random() * SKINS.length)].id;
+  /** Selbst gewählt oder schon bestätigt. Sonst darf der Laptop die Figur nehmen, die er zum Namen kennt. */
+  let sure = kept !== null;
 
   const name = el('strong', { textContent: 'Verbinde …' });
   const info = el('span', { textContent: '' });
@@ -79,6 +86,11 @@ export function startPhone(code: string): void {
       info.textContent = m.text;
       // Sonst tauschen zwei gleichnamige Personen nach dem Neuladen ihre Statistik.
       if (m.person && m.person !== person) localStorage.setItem('name', (person = m.person));
+      if (m.person) {
+        localStorage.setItem('skin', (skin = m.skin));
+        sure = true;
+        join.suggest(skin);
+      }
       start.hidden = m.phase !== 'lobby' && !m.paused;
       paused = m.paused;
       start.textContent = paused ? 'Weiter' : 'Runde starten';
@@ -136,7 +148,7 @@ export function startPhone(code: string): void {
         clearTimeout(giveUp);
         heard = performance.now();
         name.textContent = 'Verbunden';
-        act({ t: 'name', name: person });
+        act({ t: 'name', name: person, skin, sure });
         fast = c.peerConnection.createDataChannel('input', INPUT_CHANNEL);
         fast.onmessage = (e) => receive(e.data);
       });
@@ -180,20 +192,23 @@ export function startPhone(code: string): void {
     opened: () => { deck.release(); rest(); },
     controller: () => controller,
     useController: (id) => { useController(id); deck.chosen(id); },
-    rename: () => { document.body.classList.add('naming'); join.show(person, true); },
+    rename: () => { document.body.classList.add('naming'); join.show(person, skin, true); },
   });
   open.onclick = menu.toggle;
   const shop = createShop((action) => act(action), () => { deck.release(); rest(); });
   open.before(shop.button);
-  const join = createJoin((wish) => {
+  const join = createJoin((wish, picked) => {
     const next = cleanName(wish);
     if (!next) return;
+    // Ein anderer Name ist eine andere Person mit eigener Figur.
+    sure = picked !== null || (sure && next === person);
+    skin = picked ?? skin;
     person = next;
     localStorage.setItem('name', person);
     join.node.hidden = true;
     document.body.classList.remove('naming');
     goFull();
-    if (peer) act({ t: 'name', name: person });
+    if (peer) act({ t: 'name', name: person, skin, sure });
     else connect();
   });
   document.body.append(flash, deck.node, shop.node, menu.node, join.node);
@@ -344,7 +359,7 @@ export function startPhone(code: string): void {
   }, 500);
   useController(controller);
   document.body.classList.add('naming');
-  join.show(person);
+  join.show(person, skin);
   // Bekannte sind sofort wieder im Spiel, der Tipp holt nur noch das Vollbild.
   if (person) connect();
 }

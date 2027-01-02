@@ -3,7 +3,7 @@ import { lookDirection } from './brawl';
 import { drawPlayer } from './draw';
 import { FOES, isBoss, type FoeKind } from './foes';
 import { GUNS, TRAPS, type TrapId } from './goods';
-import { chip, embers, fade, flame, glow, lamp, lightning, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from './style';
+import { chip, embers, fade, fine, flame, glow, lamp, lightning, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from './style';
 import { BLEED, REACTOR, type Built, type Foe, type Guard, type Wave } from './wave';
 
 const CORE = '#22e0ff';
@@ -41,12 +41,6 @@ function image(kind: FoeKind, step: number, lit: boolean, k: number): ImageBitma
   art.set(key, (made = c.transferToImageBitmap()));
   return made;
 }
-/** Feinheit der Bilder in groben Stufen, damit ein etwas gröberes Beamerbild nicht alles neu malen lässt. */
-export const fine = (ctx: Ctx, size: number): number => {
-  const m = ctx.getTransform();
-  return Math.min(3, Math.max(0.5, Math.ceil((Math.hypot(m.a, m.b) || 1) * size * 2) / 2));
-};
-
 /** Malt in der Lobby je Bild einen Gegner vor, damit im Spiel nichts stockt. */
 let warm = 0;
 export function warmUp(ctx: Ctx, size: number): void {
@@ -434,7 +428,7 @@ function drawGuard(ctx: Ctx, p: Guard, game: Wave, t: number): void {
   const max = game.maxHp(p);
   const share = p.hp / max;
   const w = r * 2.5;
-  const y = p.y - r * 1.8;
+  const y = p.y - r * 2.05;
   ctx.fillStyle = 'rgba(50,58,78,.85)';
   ctx.fillRect(p.x - w / 2, y, w, 8 * size);
   ctx.fillStyle = share > 0.5 ? STYLE.heal : share > 0.25 ? STYLE.gold : STYLE.danger;

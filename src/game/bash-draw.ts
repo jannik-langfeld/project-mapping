@@ -4,8 +4,7 @@ import { BLOWS, DROPS, SPRINT, type Bash, type Basher, type DropKind, type Mark 
 import { drawPlayer } from './draw';
 import type { Platform } from './level';
 import { say } from './screens';
-import { chip, embers, fade, flame, glow, lamp, neon, ngon, plate, poly, ring, STYLE, TAU, type Ctx } from './style';
-import { fine } from './wave-draw';
+import { chip, embers, fade, fine, flame, glow, lamp, neon, ngon, plate, poly, ring, stamp, STYLE, TAU, type Ctx } from './style';
 
 /** Farbe des Abgrunds; anders als Lava, damit man beides unterscheidet. */
 export const ABYSS = '#b14dff';
@@ -15,24 +14,6 @@ const DEEP = '#ff2f7e';
 export const heatTone = (heat: number): string => (heat < 35 ? '#ffffff' : heat < 70 ? '#ffe27a' : heat < 110 ? '#ffb03c' : heat < 160 ? '#ff6a2a' : '#ff3b30');
 
 // ---------- Vorgemaltes ----------
-const art = new Map<string, ImageBitmap>();
-/** Malt ein Bild um seine Mitte einmal und kopiert es danach nur noch. */
-function stamp(ctx: Ctx, key: string, w: number, h: number, k: number, paint: (g: Ctx) => void, scale = 1): void {
-  const name = `${key}|${k}`;
-  let made = art.get(name);
-  if (!made) {
-    const c = new OffscreenCanvas(Math.max(1, Math.ceil(w * k)), Math.max(1, Math.ceil(h * k)));
-    const g = c.getContext('2d')! as unknown as Ctx;
-    g.scale(k, k);
-    g.translate(w / 2, h / 2);
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    paint(g);
-    art.set(name, (made = c.transferToImageBitmap()));
-  }
-  ctx.drawImage(made, (-w / 2) * scale, (-h / 2) * scale, w * scale, h * scale);
-}
-
 /** Steg aus Licht zwischen zwei Haltern; `worn` zeigt Risse. */
 function paintSteg(g: Ctx, w: number, worn: number): void {
   const color = worn > 1 ? STYLE.danger : worn ? STYLE.gold : STYLE.step;
@@ -326,7 +307,7 @@ function drawBasher(ctx: Ctx, p: Basher, game: Bash, t: number, k: number): void
     ctx.lineWidth = 3 * size;
     for (const y of [-14, 2, 16]) ctx.stroke(poly([p.x - p.dir * (30 + ((t * 300 + y * 7) % 24)) * size, p.y + y * size, p.x - p.dir * (62 + ((t * 300 + y * 7) % 24)) * size, p.y + y * size], false));
   }
-  if (game.phase === 'play') say(ctx, `${Math.round(p.heat)}%`, p.x, p.y - r * 2.05, 23 + (p.flash > 0 ? 7 : 0), heatTone(p.heat));
+  if (game.phase === 'play') say(ctx, `${Math.round(p.heat)}%`, p.x, p.y - r * 2.2, 23 + (p.flash > 0 ? 7 : 0), heatTone(p.heat));
 }
 
 /** Zeigt, woran der Haken gerade hängen bliebe, nur wenn man ihn brauchen könnte. */

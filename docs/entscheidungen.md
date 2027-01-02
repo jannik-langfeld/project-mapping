@@ -36,7 +36,7 @@
 ## Plan
 
 1. Fertig: Show mit über 40 Animationen, Ebenen, eigenen Bildern, Videos und Texten, Musik, eigenem Programm aus Szenen und Neuanpassen des Raums, Handy als Controller, fünf Spiele, Level-Editor mit 27 Elementen und 6 Fähigkeiten.
-2. Spiele: wählbare Figuren mit eigenen Fähigkeiten.
+2. Spiele: sechs Figuren sind wählbar, nur im Aussehen verschieden. Danach besondere Figuren durch Siege freischalten, vielleicht eigene Fähigkeiten.
 3. Level mit dem Handy bearbeiten, ohne zum Laptop zu laufen. Weitere Elemente: Leiter, Seilrutsche, Schalter mit Türen, sprengbare Wände, Eis, Endgegner.
 4. Baukasten für eigene Spiele ohne Code.
 5. Handy-Scan: scannen, antippen und Ecken ziehen ist fertig. Danach Vorschläge für alle Möbel auf einmal und die Karte nach dem Umstellen neu ausrichten.

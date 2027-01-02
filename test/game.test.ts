@@ -462,6 +462,16 @@ describe('Pause, Abschüsse und Statistik', () => {
     ]);
   });
 
+  it('merkt sich die Figur zum Namen, ohne jemanden in die Rangliste zu setzen', () => {
+    const storage = memory();
+    new Stats(storage).wear('Patrick', 'wolf');
+    const next = new Stats(storage);
+    expect([next.skinOf('PATRICK'), next.skinOf('Lena'), next.board().all.length]).toEqual(['wolf', null, 0]);
+    next.add('patrick', 'climb', { ...round, marks: { stars: 1 } });
+    expect(next.board().all[0].skin).toBe('wolf');
+    expect(new Stats(memory('[{"name":"Max","skin":"toString"}]')).skinOf('Max')).toBeNull();
+  });
+
   it('belohnt Siege gegen Menschen mehr als gegen den Computer und allein gar nicht', () => {
     const s = (won: boolean, rivals: number, contest = true) => scoreOf({ won, rivals, contest });
     expect([scoreOf({ ...round, coop: true, rivals: 0 }), scoreOf({ ...round, coop: true, won: true })]).toEqual([1, 3]);
@@ -498,6 +508,10 @@ describe('Pause, Abschüsse und Statistik', () => {
 describe('Nachrichten vom Handy', () => {
   it('säubert Namen und nimmt nur bekannte Spiele', () => {
     expect(readPhone(JSON.stringify({ t: 'name', name: '  Anna\n\u202e  Lena-Sophie Meier' }))).toEqual({ t: 'name', name: 'Anna Lena-Soph' });
+    expect(readPhone('{"t":"name","name":"Anna","skin":"wolf","sure":true}')).toEqual({ t: 'name', name: 'Anna', skin: 'wolf', sure: true });
+    expect(readPhone('{"t":"name","name":"Anna","skin":"toString","sure":true}')).toEqual({ t: 'name', name: 'Anna' });
+    expect(readPhone('{"t":"skin","id":"alien"}')).toEqual({ t: 'skin', id: 'alien' });
+    expect(readPhone('{"t":"skin","id":"Drache"}')).toBeNull();
     for (const m of [{ t: 'name', name: ' \n ' }, { t: 'name', name: 7 }, { t: 'game', id: 'toString' }]) expect(readPhone(JSON.stringify(m))).toBeNull();
     expect(readPhone('{"t":"game","id":"tanks","x":1}')).toEqual({ t: 'game', id: 'tanks' });
   });

@@ -93,7 +93,7 @@
 .sheet .head { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
 .sheet .head strong { margin-right: auto; font-size: 24px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .sheet .hero { display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; min-height: 0; }
-.sheet .hero .soldier { width: min(100%, 170px); }
+.sheet .hero .soldier { width: min(100%, 138px); }
 .sheet .hero b { display: block; font-size: 24px; font-weight: 700; color: var(--player); overflow-wrap: anywhere; }
 .sheet .hero .now { font-size: 15px; color: #c4cede; }
 .sheet.wide { grid-template-columns: minmax(0, 1fr); }
@@ -111,6 +111,7 @@
 .cards .tile b { font-size: 44px; font-weight: 700; line-height: 1; color: var(--player); }
 .cards .tile strong { font-size: 19px; font-weight: 700; }
 .cards .tile small { font-size: 14px; line-height: 1.35; color: #b4bfd1; }
+.skins .soldier { width: 78px; }
 .cards .tile svg { width: 64px; height: 64px; }
 
 .ranking { display: grid; gap: 6px; }
@@ -177,11 +178,11 @@
   z-index: 7; overflow: auto; display: grid; align-content: start; justify-items: center; gap: 14px; padding: max(20px, 5vh) 24px 24px;
 }
 .join > :not(.backdrop) { position: relative; width: min(100%, 420px); margin: 0; box-sizing: border-box; text-align: center; }
-.join .squad { display: grid; grid-template-columns: repeat(4, 1fr); }
-.squad .soldier { width: 100%; }
-.squad .soldier:nth-child(2) { animation-delay: -1.1s; }
-.squad .soldier:nth-child(3) { animation-delay: -2.3s; }
-.squad .soldier:nth-child(4) { animation-delay: -.6s; }
+.join .squad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.join .squad[hidden] { display: none; }
+.squad .tile { gap: 2px; padding: 4px 4px 8px; font-size: 15px; }
+.squad .soldier { width: min(100%, 104px); }
+.tile:not(.on) > .soldier { animation: none; opacity: .72; }
 .join h1 { font-size: 32px; font-weight: 700; letter-spacing: .02em; }
 .join input {
   font: 700 24px Oxanium, 'Segoe UI', system-ui, sans-serif; padding: 14px; color: var(--text);
@@ -199,6 +200,9 @@
   .phone:not(.shooter) .sheet .grid { grid-template-columns: 1fr 1fr; }
   .phone:not(.shooter) .sheet .go:nth-last-child(odd) { grid-column: 1 / -1; }
   .phone:not(.shooter) .sheet .cards { grid-template-columns: 1fr; }
+  .phone:not(.shooter) .sheet .skins { grid-template-columns: 1fr 1fr; }
+  .phone:not(.shooter) .skins .soldier { width: min(74%, 124px); }
+  .phone:not(.shooter) .sheet .hero .plain { grid-column: 1 / -1; justify-self: center; }
   .phone:not(.shooter) .hall { grid-template-columns: minmax(0, 1fr); }
   .phone:not(.shooter) .tabs { gap: 5px; }
   .phone:not(.shooter) .tabs .plain { flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 10.5px; }

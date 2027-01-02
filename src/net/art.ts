@@ -1,6 +1,7 @@
 import { PLAYER_STYLES, type Player } from '../game/arena';
 import { drawPlayer } from '../game/draw';
 import { glow, ring } from '../game/style';
+import type { SkinId } from '../game/skins';
 import { el } from '../dom';
 
 /** Symbole als Striche auf 24 mal 24, damit sie in jeder Größe scharf sind und nichts nachladen. */
@@ -34,7 +35,7 @@ export function strokes(d: string): SVGSVGElement {
 }
 
 /** Figur aus dem Spiel als Standbild. Sie schwebt per CSS, neu gezeichnet wird sie dafür nicht. */
-export function paintSoldier(canvas: HTMLCanvasElement, style: number, dir: 1 | -1 = 1): void {
+export function paintSoldier(canvas: HTMLCanvasElement, skin: SkinId, style: number, dir: 1 | -1 = 1): void {
   const k = 3;
   canvas.width = 110 * k;
   canvas.height = 130 * k;
@@ -47,12 +48,12 @@ export function paintSoldier(canvas: HTMLCanvasElement, style: number, dir: 1 | 
   ctx.lineWidth = 1.5;
   ctx.stroke(ring(55, 116, 34, 0, Math.PI * 2, 7));
   // Mit Fahrtwind weht der Schal, statt schlaff herunterzuhängen.
-  const pose = { style, x: 55, y: 72, vx: 0, vy: 1100, dir, ground: {}, stunned: 0 } as unknown as Player;
+  const pose = { style, skin, x: 55, y: 72, vx: 0, vy: 1100, dir, ground: {}, stunned: 0 } as unknown as Player;
   drawPlayer(ctx, pose, 1.6, 0.4);
 }
-export const soldier = (style: number, dir: 1 | -1 = 1): HTMLCanvasElement => {
+export const soldier = (skin: SkinId, style: number, dir: 1 | -1 = 1): HTMLCanvasElement => {
   const canvas = el('canvas', { className: 'soldier' });
-  paintSoldier(canvas, style, dir);
+  paintSoldier(canvas, skin, style, dir);
   return canvas;
 };
 

@@ -11,6 +11,7 @@ import { buildLevel, snap } from '../src/game/level';
 import { POWERS } from '../src/game/machines';
 import { defaultPanels } from '../src/game/hud';
 import { Screens } from '../src/game/screens';
+import { SKINS } from '../src/game/skins';
 import { Stats } from '../src/game/stats';
 import { Tanks } from '../src/game/tanks';
 import { FOES, type FoeKind } from '../src/game/foes';
@@ -105,8 +106,11 @@ it('zeichnet alles, was im Spiel vorkommt, ohne abzubrechen', () => {
 
     const c = new Climb(level, size);
     const p = c.join('a')!;
-    drawPlayer(ctx, p, size, 1);
-    drawPlayer(ctx, { ...p, stunned: 1, ground: null }, size, 1);
+    for (const { id } of SKINS) {
+      p.skin = id;
+      drawPlayer(ctx, p, size, 1);
+      drawPlayer(ctx, { ...p, stunned: 1, ground: null, vy: -500 }, size, 1);
+    }
     drawStar(ctx, 100, 100, 26, 1);
     drawParticles(ctx, [{ x: 1, y: 1, vx: 5, vy: 5, life: 1, color: '#ffffff', size: 5 }]);
     const w = new Tanks(level, size);

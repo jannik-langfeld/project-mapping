@@ -174,7 +174,7 @@ export class Screens {
       shine(c, String(i + 1), x, top + h / 2 + 4, 40 + h * 0.2, i === 0 ? STYLE.gold : tone, k);
       if (!row) return;
       const size = i === 0 ? 3 : 2.4;
-      drawPlayer(c, { style: row.style, x, y: top - 25 * size, vx: 0, vy: 1100, dir: 1, stunned: 0, ground: {} } as unknown as Player, size, 0.4);
+      drawPlayer(c, { style: row.style, skin: row.skin, x, y: top - 25 * size, vx: 0, vy: 1100, dir: 1, stunned: 0, ground: {} } as unknown as Player, size, 0.4);
       const head = top - 25 * size - 34 * size;
       say(c, row.name, x, head - 44, fit(c, row.name, 32, 172), color);
       say(c, `${row.score} Punkte`, x, head - 15, 21, SOFT);
